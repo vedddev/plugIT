@@ -92,9 +92,12 @@ class OpenAIProvider(BaseProvider):
             model=model,
             messages=[{"role": message.role, "content": message.content} for message in messages],
             stream=True,
+            stream_options={"include_usage": True},
             **kwargs,
         )
         for chunk in stream:
-            text = chunk.choices[0].delta.content
-            if text:
-                yield text
+            if chunk.choices and chunk.choices[0].delta.content:
+                yield chunk.choices[0].delta.content
+            # Usage arrives in a final chunk that has no choices.
+            if chunk.usage:
+                yield Usage(chunk.usage.prompt_tokens, chunk.usage.completion_tokens, chunk.usage.total_tokens)

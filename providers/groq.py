@@ -95,10 +95,13 @@ class GroqProvider(BaseProvider):
                 for m in messages
             ],
             stream=True,
+            stream_options={"include_usage": True},
             **kwargs,
         )
 
         for chunk in stream:
-            delta = chunk.choices[0].delta.content
-            if delta:
-                yield delta
+            if chunk.choices and chunk.choices[0].delta.content:
+                yield chunk.choices[0].delta.content
+            # Usage arrives in a final chunk that has no choices.
+            if chunk.usage:
+                yield Usage(chunk.usage.prompt_tokens, chunk.usage.completion_tokens, chunk.usage.total_tokens)

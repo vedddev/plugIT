@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, ChevronDown, Copy, Plus, RotateCcw, Send, Square, Sparkles } from "lucide-react";
 import { useAuth } from "../services/AuthContext";
-import { getPlaygroundKey, listPlaygroundModels, streamCompletion, type PlaygroundModel } from "../services/playground";
+import { buildRequestMessages, dropEmptyReply, getPlaygroundKey, listPlaygroundModels, streamCompletion, type PlaygroundModel } from "../services/playground";
 
 type Message = { id: string; role: "user" | "assistant"; content: string };
 
@@ -45,7 +45,7 @@ export function PlaygroundPage() {
     if (!content || streaming || !apiKeyRef.current || !selectedModel) return;
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", content };
     const assistantId = crypto.randomUUID();
-    const requestMessages = [...messages, userMessage].map(({ role, content: text }) => ({ role, content: text }));
+    const requestMessages = buildRequestMessages(messages, content);
     setMessages((current) => [...current, userMessage, { id: assistantId, role: "assistant", content: "" }]);
     setDraft(""); setError(null); setStreaming(true);
     const controller = new AbortController(); abortRef.current = controller;
@@ -55,7 +55,7 @@ export function PlaygroundPage() {
       });
     } catch (reason) {
       if ((reason as Error).name !== "AbortError") setError((reason as Error).message);
-    } finally { if (abortRef.current === controller) abortRef.current = null; setStreaming(false); }
+    } finally { if (abortRef.current === controller) abortRef.current = null; setMessages((current) => dropEmptyReply(current, assistantId)); setStreaming(false); }
   };
 
   return <div className="playground">

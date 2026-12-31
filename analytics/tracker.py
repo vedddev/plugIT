@@ -9,7 +9,7 @@ import uuid
 
 from database.dashboard import record_request
 from database.config import database_url as configured_database_url
-from database.initialization import initialize_database
+from database.initialization import LEGACY_USER_ID, initialize_database
 
 
 @dataclass
@@ -111,7 +111,8 @@ class AnalyticsTracker:
             try:
                 record_request(
                     api_key_id=api_key_id,
-                    user_id=user_id,
+                    # Keys created before accounts existed have no owner.
+                    user_id=user_id or LEGACY_USER_ID,
                     provider=provider,
                     model=model,
                     input_tokens=input_tokens,

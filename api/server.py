@@ -2,14 +2,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import os
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from api.dependencies import gateway
 from api.schemas import ChatRequest, ChatResponseModel
-from fastapi.responses import StreamingResponse
-from api.openai_routes import router as openai_router
+from api.openai_routes import EventStream, authorize_completion, close_stream, open_stream, router as openai_router, run_completion
 from api.admin_routes import router as admin_router
 from api.dashboard_routes import router as dashboard_router
 from api.auth_routes import router as auth_router
@@ -43,8 +43,30 @@ app.include_router(dashboard_router)
 app.include_router(auth_router)
 register_exception_handlers(app)
 
-FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
-app.mount("/dashboard", StaticFiles(directory=FRONTEND_DIR, html=True), name="dashboard-ui")
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+
+
+class DashboardFiles(StaticFiles):
+    """Serves the built frontend, or says how to build it if that is missing."""
+
+    def __init__(self, directory: Path):
+        # The build may be created after the server starts.
+        super().__init__(directory=directory, html=True, check_dir=False)
+        self.index = directory / "index.html"
+
+    async def __call__(self, scope, receive, send) -> None:
+        if self.index.is_file():
+            await super().__call__(scope, receive, send)
+            return
+        response = HTMLResponse(
+            "<h1>Dashboard not built</h1><p>Run <code>npm install</code> and <code>npm run build</code>"
+            " in the <code>frontend</code> folder, then reload this page.</p>",
+            status_code=503,
+        )
+        await response(scope, receive, send)
+
+
+app.mount("/dashboard", DashboardFiles(FRONTEND_DIR), name="dashboard-ui")
 
 @app.get("/")
 def home():
@@ -67,12 +89,9 @@ def providers():
 
 
 @app.post("/chat", response_model=ChatResponseModel)
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, api_key: dict = Depends(authorize_completion)):
 
-    response = gateway.chat(
-        prompt=request.prompt,
-        system_prompt=request.system_prompt,
-    )
+    response = run_completion(request.prompt, api_key, system_prompt=request.system_prompt)
 
     return {
         "provider": response.provider,
@@ -105,21 +124,25 @@ def metrics():
 
 
 @app.post("/chat/stream")
-def chat_stream(request: ChatRequest):
+def chat_stream(request: ChatRequest, api_key: dict = Depends(authorize_completion)):
+
+    prepared = open_stream(request.prompt, api_key, system_prompt=request.system_prompt)
 
     def generate():
-        for chunk in gateway.stream(
-            prompt=request.prompt,
-            system_prompt=request.system_prompt,
-        ):
-            yield f"data: {chunk}\n\n"
+        success = None
+        try:
+            for chunk in prepared.deltas():
+                yield f"data: {chunk}\n\n"
+            success = True
+        except Exception:
+            success = False
+            raise
+        finally:
+            close_stream(prepared, request.prompt, api_key, success)
 
         yield "event: done\ndata: [DONE]\n\n"
 
-    return StreamingResponse(
-        generate(),
-        media_type="text/event-stream",
-    )
+    return EventStream(generate())
     
 
 

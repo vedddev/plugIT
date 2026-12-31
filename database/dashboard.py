@@ -71,6 +71,19 @@ def record_request(
         )
 
 
+def key_usage(api_key_id: str, database_url: str | None = None) -> dict:
+    """All-time totals for one API key, in the shape ``UsageTracker.get`` returns."""
+    with session(database_url) as connection:
+        row = connection.execute("SELECT * FROM usage_summaries WHERE api_key_id = ?", (api_key_id,)).fetchone()
+    fields = ("requests", "successful_requests", "failed_requests", "input_tokens", "output_tokens", "total_tokens")
+    last = row["last_request_at"] if row else None
+    return {
+        **{field: int(row[field]) if row else 0 for field in fields},
+        "cost": float(row["cost"]) if row else 0.0,
+        "last_request": int(datetime.fromisoformat(last.replace("Z", "+00:00")).timestamp()) if last else None,
+    }
+
+
 def stats(user_id: str, period: DashboardPeriod = "today", database_url: str | None = None) -> dict:
     where, params = _where(user_id, period)
     query = f"""SELECT COUNT(*) AS total_requests,

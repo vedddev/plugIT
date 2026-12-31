@@ -2,6 +2,18 @@ import { api } from "./api";
 
 export interface PlaygroundModel { id: string; owned_by: string; }
 
+export interface ChatTurn { role: "user" | "assistant"; content: string; }
+
+/** The conversation to send. Blank replies (failed or stopped early) are left out: the gateway rejects them. */
+export function buildRequestMessages(history: ChatTurn[], content: string): ChatTurn[] {
+  return [...history.filter((turn) => turn.content.trim()).map(({ role, content: text }) => ({ role, content: text })), { role: "user", content }];
+}
+
+/** Remove a reply's placeholder if no text ever arrived for it. */
+export function dropEmptyReply<T extends ChatTurn & { id: string }>(history: T[], replyId: string): T[] {
+  return history.filter((turn) => turn.id !== replyId || turn.content.trim());
+}
+
 const storageKey = (userId: string) => `rim-playground-key:${userId}`;
 
 export async function getPlaygroundKey(userId: string): Promise<string> {
@@ -32,7 +44,7 @@ export async function listPlaygroundModels(apiKey: string): Promise<PlaygroundMo
 
 export interface PlaygroundOptions { temperature?: number; maxTokens?: number; }
 
-export async function streamCompletion(apiKey: string, messages: { role: "user" | "assistant"; content: string }[], model: string, options: PlaygroundOptions, signal: AbortSignal, onText: (text: string) => void): Promise<void> {
+export async function streamCompletion(apiKey: string, messages: ChatTurn[], model: string, options: PlaygroundOptions, signal: AbortSignal, onText: (text: string) => void): Promise<void> {
   const response = await gatewayRequest("/v1/chat/completions/stream", apiKey, { method: "POST", signal, body: JSON.stringify({
     model, messages, stream: true,
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),

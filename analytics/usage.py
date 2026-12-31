@@ -1,18 +1,18 @@
 import time
 
-from redis import Redis
+from cache.redis_client import RedisConnection, RedisUnavailable, shared_connection
+from database.dashboard import key_usage
 
 
 class UsageTracker:
+    """Per-key counters in Redis.
 
-    def __init__(
-        self,
-        redis_url: str = "redis://localhost:6379",
-    ):
-        self.redis = Redis.from_url(
-            redis_url,
-            decode_responses=True,
-        )
+    The gateway also writes every request to the application database, so while
+    Redis is unavailable nothing is recorded here and reads use that database.
+    """
+
+    def __init__(self, connection: RedisConnection | None = None):
+        self.connection = connection or shared_connection
 
     def _key(self, api_key: str) -> str:
         return f"usage:{api_key}"
@@ -26,9 +26,16 @@ class UsageTracker:
         cost: float = 0.0,
         success: bool = True,
     ):
-        key = self._key(api_key)
+        try:
+            self.connection.run(lambda client: self._record(
+                client, self._key(api_key), input_tokens, output_tokens, total_tokens, cost, success,
+            ))
+        except RedisUnavailable:
+            pass
 
-        pipe = self.redis.pipeline()
+    @staticmethod
+    def _record(client, key, input_tokens, output_tokens, total_tokens, cost, success):
+        pipe = client.pipeline()
 
         pipe.hincrby(key, "requests", 1)
 
@@ -72,7 +79,10 @@ class UsageTracker:
     def get(self, api_key: str) -> dict:
         key = self._key(api_key)
 
-        data = self.redis.hgetall(key)
+        try:
+            data = self.connection.run(lambda client: client.hgetall(key))
+        except RedisUnavailable:
+            return key_usage(api_key)
 
         return {
             "requests": int(data.get("requests", 0)),

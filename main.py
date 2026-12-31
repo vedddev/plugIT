@@ -4,7 +4,9 @@ from dotenv import load_dotenv
 load_dotenv()
 RIM_URL = "http://127.0.0.1:8000/v1/chat/completions"
 
-RIM_KEY = "sk-smartllm-PRVzro0VdGNjVS5fa8SnJX5qNHzirl97ZInfur-amqo"
+RIM_KEY = os.getenv("RIM_API_KEY")
+if not RIM_KEY:
+    raise SystemExit("Set RIM_API_KEY in .env to a key from the dashboard's API Keys page.")
 
 body = {
     "model": "llama-3.1-8b-instant",

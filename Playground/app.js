@@ -1,6 +1,7 @@
 const RIM_URL = "http://127.0.0.1:8000/v1/chat/completions";
 
-const RIM_KEY = "sk-smartllm-PRVzro0VdGNjVS5fa8SnJX5qNHzirl97ZInfur-amqo";
+// Paste a key here for local testing only, and never commit it.
+const RIM_KEY = "YOUR_RIM_KEY";
 
 async function sendMessage() {
     const input = document.getElementById("message");

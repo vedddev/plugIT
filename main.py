@@ -9,7 +9,7 @@ if not RIM_KEY:
     raise SystemExit("Set RIM_API_KEY in .env to a key from the dashboard's API Keys page.")
 
 body = {
-    "model": "llama-3.1-8b-instant",
+    "model": "auto",
     "messages": [
         {
             "role": "user",

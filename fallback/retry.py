@@ -5,8 +5,8 @@ from errors.exceptions import RequestRejectedError
 
 T = TypeVar("T")
 
-# Reported as a bad request, but caused by this gateway's key or model list.
-SETUP_PROBLEMS = ("API_KEY_INVALID", "model_decommissioned")
+# Reported as a bad request, but caused by this gateway's key, credit or model list.
+SETUP_PROBLEMS = ("API_KEY_INVALID", "model_decommissioned", "credit balance is too low")
 
 
 def _status(error: Exception) -> int | None:
@@ -24,6 +24,8 @@ def _rejection(error: Exception) -> RequestRejectedError | None:
     if any(problem in f"{error} {getattr(error, 'code', '')}" for problem in SETUP_PROBLEMS):
         return None
     body = getattr(error, "body", None)
+    if isinstance(body, dict) and isinstance(body.get("error"), dict):
+        body = body["error"]  # Anthropic wraps the details once more.
     detail = (body.get("message") if isinstance(body, dict) else None) or getattr(error, "message", None) or "no details given"
     return RequestRejectedError(f"The provider rejected this request: {str(detail)[:300]}")
 

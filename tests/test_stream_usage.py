@@ -116,7 +116,7 @@ def test_quota_limit_is_configurable(rig, monkeypatch):
 
 
 def _chunk(text=None, usage=None):
-    choices = [SimpleNamespace(delta=SimpleNamespace(content=text))] if text else []
+    choices = [SimpleNamespace(delta=SimpleNamespace(content=text), finish_reason=None)] if text else []
     return SimpleNamespace(choices=choices, usage=usage)
 
 

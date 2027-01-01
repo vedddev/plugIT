@@ -12,7 +12,7 @@ export function PlaygroundPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [temperature, setTemperature] = useState(0.7);
-  const [maxTokens, setMaxTokens] = useState(1024);
+  const [maxTokens, setMaxTokens] = useState(4096);
   const [loadingModels, setLoadingModels] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
@@ -37,7 +37,7 @@ export function PlaygroundPage() {
 
   useEffect(() => { conversationRef.current?.scrollTo({ top: conversationRef.current.scrollHeight, behavior: "smooth" }); }, [messages, streaming]);
   const activeModel = useMemo(() => models.find((model) => model.id === selectedModel), [models, selectedModel]);
-  const supportsSampling = activeModel?.owned_by === "groq" || activeModel?.owned_by === "openai";
+  const supportsSampling = activeModel?.owned_by === "groq";
   const newConversation = () => { abortRef.current?.abort(); setMessages([]); setDraft(""); setError(null); };
 
   const send = async () => {

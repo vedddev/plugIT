@@ -69,6 +69,7 @@ SCHEMA_STATEMENTS = (
     """,
     "CREATE INDEX IF NOT EXISTS ix_request_events_api_key_id ON request_events(api_key_id)",
     "CREATE INDEX IF NOT EXISTS ix_request_events_created_at ON request_events(created_at)",
+    "CREATE INDEX IF NOT EXISTS ix_request_events_key_created_at ON request_events(api_key_id, created_at)",
 )
 
 

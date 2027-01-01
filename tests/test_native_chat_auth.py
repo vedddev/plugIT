@@ -31,9 +31,10 @@ def test_chat_stream_with_key_works_and_counts(rig):
 
 @pytest.mark.parametrize("path", ["/chat", "/chat/stream"])
 def test_quota_and_rate_limit_apply(rig, monkeypatch, path):
-    rig.usage.total_tokens = 5000
+    rig.spend(5000)
+    monkeypatch.setenv("SMARTLLM_QUOTA_TOKENS", "5000")
     assert rig.client.post(path, json={"prompt": "hi"}, headers=rig.headers).status_code == 429
-    rig.usage.total_tokens = 0
+    monkeypatch.delenv("SMARTLLM_QUOTA_TOKENS")
 
     class Full:
         def check(self, _key):

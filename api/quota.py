@@ -1,23 +1,21 @@
 import os
+from datetime import datetime, timedelta, timezone
 
+from database.dashboard import key_tokens_since
 from errors.exceptions import QuotaExceededError
 
-# Maximum total tokens allowed per API key, unless SMARTLLM_QUOTA_TOKENS is set
-QUOTA_LIMIT = 5000
+# Tokens each API key may use per calendar month (UTC), unless SMARTLLM_QUOTA_TOKENS is set
+QUOTA_LIMIT = 1_000_000
 
 
-def check_quota(api_key: str, usage_tracker) -> None:
+def check_quota(api_key_id: str, now: datetime | None = None) -> None:
+    """Raise ``QuotaExceededError`` if the key has used up this month's tokens.
+
+    Usage is summed from the request log, so it resets without a scheduled job
+    and does not depend on Redis.
     """
-    Check whether the API key has exceeded its token quota.
-
-    Raises:
-        HTTPException(429) if the quota has been exceeded.
-    """
-
-    usage = usage_tracker.get(api_key)
-
-    total_tokens = usage.get("total_tokens", 0)
-
-    if total_tokens >= int(os.getenv("SMARTLLM_QUOTA_TOKENS") or QUOTA_LIMIT):
-        raise QuotaExceededError("Token quota exceeded.")
-
+    month = (now or datetime.now(timezone.utc)).date().replace(day=1)
+    used = key_tokens_since(api_key_id, month.isoformat())
+    if used >= int(os.getenv("SMARTLLM_QUOTA_TOKENS") or QUOTA_LIMIT):
+        resets = (month + timedelta(days=31)).replace(day=1)
+        raise QuotaExceededError(f"Monthly token quota exceeded. It resets on {resets.isoformat()} (UTC).")

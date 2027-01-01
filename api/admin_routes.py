@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from api.auth import key_store, require_admin
+from key_management.store import RevokedKeyError
 
 router = APIRouter(prefix="/admin/api-keys", tags=["API Key Management"])
 
@@ -43,7 +44,10 @@ def revoke_key(key_id: str, user=Depends(require_admin)):
 
 @router.post("/{key_id}/rotate", dependencies=[Depends(require_admin)])
 def rotate_key(key_id: str, user=Depends(require_admin)):
-    result = key_store.rotate(key_id, None if user["id"] == "server-admin" else user["id"])
+    try:
+        result = key_store.rotate(key_id, None if user["id"] == "server-admin" else user["id"])
+    except RevokedKeyError as error:
+        raise HTTPException(status_code=409, detail="This API key is revoked. Create a new key instead.") from error
     if not result:
         raise HTTPException(status_code=404, detail="API key not found.")
     record, plaintext = result

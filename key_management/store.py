@@ -22,6 +22,15 @@ def iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
+def as_utc(value: datetime) -> datetime:
+    """Read a time without a timezone as UTC, so it can be compared with ``utcnow``."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+class RevokedKeyError(Exception):
+    """A revoked key cannot be changed back into a working one."""
+
+
 class APIKeyStore:
     """SQLite storage; plaintext key material is never persisted."""
 
@@ -69,7 +78,7 @@ class APIKeyStore:
         key = f"{KEY_PREFIX}{secret}"
         now, key_id, prefix = utcnow(), str(uuid4()), self._prefix(key)
         record = {"id": key_id, "name": name, "key_prefix": prefix, "is_active": True,
-                  "expires_at": iso(expires_at), "created_at": iso(now), "updated_at": iso(now),
+                  "expires_at": iso(as_utc(expires_at)) if expires_at else None, "created_at": iso(now), "updated_at": iso(now),
                   "last_used_at": None, "metadata": metadata}
         conn.execute("INSERT INTO api_keys (id,name,key_prefix,key_hash,is_active,expires_at,created_at,updated_at,last_used_at,metadata,user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      (key_id, name, prefix, self._hash(key), 1, record["expires_at"], record["created_at"], record["updated_at"], None, metadata, user_id))
@@ -120,7 +129,10 @@ class APIKeyStore:
         secret = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
         key, now, prefix = f"{KEY_PREFIX}{secret}", iso(utcnow()), self._prefix(f"{KEY_PREFIX}{secret}")
         with self._connection() as conn:
-            conn.execute("UPDATE api_keys SET key_prefix=?,key_hash=?,is_active=1,updated_at=?,last_used_at=NULL WHERE id=?", (prefix, self._hash(key), now, key_id))
+            # Checked in the update itself, so a simultaneous revoke still wins.
+            changed = conn.execute("UPDATE api_keys SET key_prefix=?,key_hash=?,updated_at=?,last_used_at=NULL WHERE id=? AND is_active=1", (prefix, self._hash(key), now, key_id)).rowcount
+        if not changed:
+            raise RevokedKeyError
         return self.get(key_id, user_id), key
 
     def authenticate(self, key: str) -> dict:
@@ -131,7 +143,7 @@ class APIKeyStore:
             ).fetchone()
             if not row or not hmac.compare_digest(row[2], self._hash(key)):
                 raise AuthenticationError("Invalid API key.")
-            if not row[3] or (row[4] and utcnow() >= datetime.fromisoformat(row[4])):
+            if not row[3] or (row[4] and utcnow() >= as_utc(datetime.fromisoformat(row[4]))):
                 raise AuthenticationError("Invalid API key.")
             conn.execute("UPDATE api_keys SET last_used_at=?,updated_at=? WHERE id=?", (iso(utcnow()), iso(utcnow()), row[0]))
             return {"id": row[0], "name": row[1], "user_id": row[5]}

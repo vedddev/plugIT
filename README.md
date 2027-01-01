@@ -4,7 +4,8 @@ RIM is a self-hosted gateway for Groq, OpenAI, Google Gemini and Anthropic Claud
 
 - **Smart routing:** use the model `auto` and RIM chooses one from the latest message.
 - **Fallback:** if a provider is down, the request moves to the next one you have set up.
-- **Limits:** 60 requests a minute and a monthly token quota for each API key.
+- **Limits:** 60 requests a minute for each API key, and a monthly token quota for each user.
+- **Invite-only accounts:** only people you invite can sign up.
 - **Caching:** with Redis, repeated questions are answered from a cache for an hour. Streamed replies are not cached.
 
 ## Setup
@@ -46,7 +47,7 @@ Run `npm run build` again whenever the frontend code changes.
 python -m uvicorn api.server:app
 ```
 
-Open <http://localhost:8000/dashboard/>, create an account, and try the Playground. To call the API from your own code, create a key on the **API Keys** page. It is shown only once.
+Open <http://localhost:8000/dashboard/>, create your account, and try the Playground. The first account is the admin. To call the API from your own code, create a key on the **API Keys** page. It is shown only once.
 
 **Optional: Redis**, for caching and for limits that survive a restart. With Docker:
 
@@ -65,7 +66,7 @@ Settings are read from `.env` when the server starts.
 | `SMARTLLM_KEY_PEPPER` | none | Secret mixed into stored API keys. Changing it makes every existing key stop working. |
 | `SMARTLLM_ADMIN_KEY` | off | Server-only password for the admin endpoints, sent as `X-Admin-Key`. |
 | `RIM_CORS_ORIGINS` | the local dev server | Websites that may call the API from a browser, separated by commas. |
-| `SMARTLLM_QUOTA_TOKENS` | `1000000` | Tokens each API key may use per calendar month (UTC). |
+| `SMARTLLM_QUOTA_TOKENS` | `1000000` | Tokens each user may use per calendar month (UTC), across all their keys and the Playground. |
 | `SMARTLLM_DB_URL` | `sqlite:///smartllm.db` | Accounts and request history (SQLite). |
 | `SMARTLLM_KEY_DB` | `smartllm_keys.db` | Hashed API keys (SQLite). |
 | `REDIS_URL` | `redis://localhost:6379/0` | Optional Redis server. |
@@ -73,8 +74,14 @@ Settings are read from `.env` when the server starts.
 
 ### Before you put it online
 
-- **Anyone who can open the site can create an account** and spend your provider credit. There is no invite system yet, so limit who can reach it.
+- **Create your own account first.** The first account becomes the admin, and everyone after that needs an invite.
 - Set `SMARTLLM_ENV=production`, a long random `SMARTLLM_KEY_PEPPER`, and serve it over HTTPS.
+
+### Adding people
+
+On the **Invites** page, the admin creates a link and sends it to one person. Each link creates one account and stops working after 7 days. You can cancel a link before it is used, but there is no way yet to remove an account from the dashboard.
+
+If you update from a version without invites, the oldest account becomes the admin.
 
 ## Using the API
 
@@ -118,7 +125,7 @@ Errors look like `{"error": {"message", "type", "param", "code"}}`:
 | 401 | The API key is missing, wrong, revoked or expired. |
 | 404 | The model is unknown, or its provider has no key. |
 | 422 | The request is not valid. |
-| 429 | Too many requests (`rate_limit_exceeded`), or this month's tokens are used up (`quota_exceeded`). |
+| 429 | Too many requests (`rate_limit_exceeded`), or the user's tokens for this month are used up (`quota_exceeded`). |
 | 503 | Every provider failed. |
 
 ## Models

@@ -4,8 +4,8 @@ import os
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from api.auth import (SESSION_COOKIE, authenticate_user, create_session, create_user,
-                      current_user, normalize_email, public_user, revoke_session)
+from api.auth import (SESSION_COOKIE, authenticate_user, create_session, current_user,
+                      invite_required, normalize_email, public_user, register_user, revoke_session)
 from errors.exceptions import RateLimitError
 from rate_limit.limiter import RateLimiter
 
@@ -21,6 +21,7 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=8, max_length=128)
     name: str | None = Field(default=None, max_length=120)
+    invite: str | None = Field(default=None, max_length=200)
 
 
 class LoginRequest(BaseModel):
@@ -35,9 +36,15 @@ def set_session_cookie(response: Response, token: str) -> None:
 
 @router.post("/register", status_code=201)
 def register(payload: RegisterRequest, response: Response):
-    user = create_user(payload.email, payload.password, payload.name or "")
+    user = register_user(payload.email, payload.password, payload.name or "", payload.invite)
     set_session_cookie(response, create_session(user["id"]))
     return user
+
+
+@router.get("/registration")
+def registration():
+    """Lets the sign-up page say whether an invite is needed."""
+    return {"invite_required": invite_required()}
 
 
 @router.post("/login")

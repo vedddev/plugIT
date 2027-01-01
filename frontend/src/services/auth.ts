@@ -20,7 +20,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const auth = {
   login: (email: string, password: string) => call<User>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
-  register: (name: string, email: string, password: string) => call<User>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) }),
+  register: (name: string, email: string, password: string, invite: string | null) => call<User>("/auth/register", { method: "POST", body: JSON.stringify({ name, email, password, invite }) }),
+  registration: () => call<{ invite_required: boolean }>("/auth/registration"),
   getCurrentUser: () => call<User>("/auth/me"),
   logout: () => call<void>("/auth/logout", { method: "POST" }),
 };

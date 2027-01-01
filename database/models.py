@@ -37,6 +37,19 @@ SCHEMA_STATEMENTS = (
     "CREATE INDEX IF NOT EXISTS ix_sessions_user_id ON sessions(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_sessions_expires_at ON sessions(expires_at)",
     """
+    CREATE TABLE IF NOT EXISTS invites (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        note TEXT,
+        created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        revoked_at TEXT,
+        used_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        used_at TEXT
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS usage_summaries (
         api_key_id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL DEFAULT 'legacy-system' REFERENCES users(id) ON DELETE RESTRICT,

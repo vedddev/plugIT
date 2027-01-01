@@ -3,16 +3,18 @@
 import hashlib
 import os
 import secrets
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
 import base64
 import hashlib
-from fastapi import Cookie, Header, HTTPException
+from fastapi import Cookie, Depends, Header, HTTPException
 
 from errors.exceptions import AuthenticationError
 from database.connection import session
+from database.invites import mark_used, usable_invite_id
 from key_management.store import APIKeyStore
 
 SESSION_COOKIE = "rim_session"
@@ -56,21 +58,41 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_user(email: str, password: str, name: str, role: str = "user") -> dict[str, Any]:
+def _has_accounts(connection) -> bool:
+    return connection.execute("SELECT 1 FROM users WHERE role != 'system' LIMIT 1").fetchone() is not None
+
+
+def invite_required() -> bool:
+    """Only the first account, which becomes the admin, can be made without an invite."""
+    with session() as connection:
+        return _has_accounts(connection)
+
+
+def register_user(email: str, password: str, name: str, invite: str | None = None) -> dict[str, Any]:
     email = normalize_email(email)
     if "@" not in email or len(email) > 320:
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     validate_password(password)
     now = _iso(_now())
-    user = {"id": str(uuid4()), "email": email, "name": name.strip() or email.split("@", 1)[0],
-            "role": role, "is_active": True, "created_at": now, "updated_at": now}
     try:
         with session() as connection:
+            # Take the write lock first, so simultaneous sign-ups cannot share an
+            # invite or both become the admin. Any error rolls everything back.
+            connection.execute("BEGIN IMMEDIATE")
+            invite_id = None
+            if _has_accounts(connection):
+                invite_id = usable_invite_id(connection, invite)
+                if not invite_id:
+                    raise HTTPException(status_code=403, detail="You need a valid invite link to create an account. Ask the admin for a new one.")
+            user = {"id": str(uuid4()), "email": email, "name": name.strip() or email.split("@", 1)[0],
+                    "role": "user" if invite_id else "admin", "is_active": True, "created_at": now, "updated_at": now}
             connection.execute(
                 "INSERT INTO users (id,email,password_hash,name,role,is_active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
-                (user["id"], email, hash_password(password), user["name"], role, 1, now, now),
+                (user["id"], email, hash_password(password), user["name"], user["role"], 1, now, now),
             )
-    except Exception as error:
+            if invite_id:
+                mark_used(connection, invite_id, user["id"])
+    except sqlite3.IntegrityError as error:
         if "UNIQUE constraint failed: users.email" in str(error):
             raise HTTPException(status_code=409, detail="An account with that email already exists.") from error
         raise
@@ -146,6 +168,13 @@ def require_admin(x_admin_key: str | None = Header(default=None), rim_session: s
         # a wildcard tenant and therefore sees only legacy-owned analytics.
         return {"id": "legacy-system", "email": "server", "name": "Server admin", "role": "admin"}
     raise AuthenticationError("Authentication required.")
+
+
+def require_owner(user=Depends(require_admin)):
+    """The admin account (or server key). ``require_admin`` accepts any signed-in user."""
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only the admin can do this.")
+    return user
 
 
 def require_api_key(authorization: str | None = Header(default=None)) -> dict[str, Any]:

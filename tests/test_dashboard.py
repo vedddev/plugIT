@@ -95,7 +95,7 @@ def test_dashboard_isolation_uses_session_owner_not_query_parameters(tmp_path, m
     from api.server import app
     with TestClient(app) as user_a, TestClient(app) as user_b:
         a = user_a.post("/auth/register", json={"name": "Vedant", "email": "a@example.com", "password": "safe-pass-123"})
-        b = user_b.post("/auth/register", json={"name": "User B", "email": "b@example.com", "password": "safe-pass-123"})
+        b = user_b.post("/auth/register", json={"name": "User B", "email": "b@example.com", "password": "safe-pass-123", "invite": user_a.post("/admin/invites", json={}).json()["token"]})
         assert a.status_code == b.status_code == 201
         assert a.json()["name"] == "Vedant"
         record_request(api_key_id="key-a", user_id=a.json()["id"], provider="groq", model="llama",

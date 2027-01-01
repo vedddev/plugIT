@@ -5,6 +5,8 @@ import type {
   ApiKey,
   ApiKeyCreated,
   FiltersResponse,
+  Invite,
+  InviteCreated,
   ModelsResponse,
   Period,
   ProvidersResponse,
@@ -53,6 +55,9 @@ export interface ApiClient {
   }): Promise<ApiKeyCreated>;
   revokeApiKey(id: string): Promise<ApiKey>;
   rotateApiKey(id: string): Promise<ApiKeyCreated>;
+  listInvites(): Promise<{ data: Invite[] }>;
+  createInvite(note: string | null): Promise<InviteCreated>;
+  revokeInvite(id: string): Promise<Invite>;
 }
 
 async function request<T>(
@@ -168,5 +173,14 @@ export const api: ApiClient = {
       `/admin/api-keys/${encodeURIComponent(id)}/rotate`,
       { method: "POST" },
     );
+  },
+  listInvites() {
+    return request<{ data: Invite[] }>("/admin/invites");
+  },
+  createInvite(note) {
+    return request<InviteCreated>("/admin/invites", { method: "POST", body: JSON.stringify({ note }) });
+  },
+  revokeInvite(id) {
+    return request<Invite>(`/admin/invites/${encodeURIComponent(id)}/revoke`, { method: "POST" });
   },
 };

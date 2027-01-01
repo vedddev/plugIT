@@ -10,6 +10,7 @@ import pytest
 _state = tempfile.mkdtemp(prefix="rim-tests-")
 os.environ["SMARTLLM_KEY_DB"] = os.path.join(_state, "keys.db")
 os.environ["SMARTLLM_DB_URL"] = f"sqlite:///{os.path.join(_state, 'app.db').replace(os.sep, '/')}"
+os.environ["REDIS_URL"] = "redis://127.0.0.1:1"
 for _name in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
     os.environ[_name] = ""
 

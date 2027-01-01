@@ -1,12 +1,43 @@
 import time
 from typing import Callable, TypeVar
 
+from errors.exceptions import RequestRejectedError
+
 T = TypeVar("T")
+
+# Reported as a bad request, but caused by this gateway's key or model list.
+SETUP_PROBLEMS = ("API_KEY_INVALID", "model_decommissioned")
+
+
+def _status(error: Exception) -> int | None:
+    """HTTP status of an OpenAI-style (``status_code``) or Gemini (``code``) error."""
+    status = getattr(error, "status_code", None) or getattr(error, "code", None)
+    return status if isinstance(status, int) else None
+
+
+def _rejection(error: Exception) -> RequestRejectedError | None:
+    """``error`` as a rejection, if the provider blames the request itself."""
+    if isinstance(error, RequestRejectedError):
+        return error
+    if _status(error) not in (400, 422):
+        return None
+    if any(problem in f"{error} {getattr(error, 'code', '')}" for problem in SETUP_PROBLEMS):
+        return None
+    body = getattr(error, "body", None)
+    detail = (body.get("message") if isinstance(body, dict) else None) or getattr(error, "message", None) or "no details given"
+    return RequestRejectedError(f"The provider rejected this request: {str(detail)[:300]}")
+
+
+def _can_retry(error: Exception) -> bool:
+    status = _status(error)
+    return status is None or status >= 500 or status in (408, 409, 429)
 
 
 class RetryExecutor:
     """
-    Generic retry executor with exponential backoff.
+    Retries temporary failures with exponential backoff.
+
+    Raises ``RequestRejectedError`` at once if the request itself is at fault.
     """
 
     def __init__(
@@ -33,13 +64,17 @@ class RetryExecutor:
 
             except self.exceptions as e:
 
+                rejection = _rejection(e)
+                if rejection is not None:
+                    raise rejection from e
+
                 last_exception = e
 
                 print(
                     f"[Retry] Attempt {attempt}/{self.retries} failed."
                 )
 
-                if attempt == self.retries:
+                if attempt == self.retries or not _can_retry(e):
                     break
 
                 print(

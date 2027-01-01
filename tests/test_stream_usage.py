@@ -6,6 +6,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from google.genai import types
 
 from api import openai_routes, server
 from api.schemas import ChatRequest
@@ -134,10 +135,13 @@ def test_openai_style_providers_request_and_report_usage(provider_class):
 
 
 def test_gemini_reports_final_cumulative_usage():
-    def meta(output, total):
-        return SimpleNamespace(prompt_token_count=5, candidates_token_count=output, total_token_count=total)
+    def chunk(text, output, total):
+        return types.GenerateContentResponse(
+            candidates=[{"content": {"parts": [{"text": text}]}}],
+            usage_metadata={"prompt_token_count": 5, "candidates_token_count": output, "total_token_count": total},
+        )
 
-    chunks = [SimpleNamespace(text="Hi", usage_metadata=meta(None, 5)), SimpleNamespace(text="!", usage_metadata=meta(2, 7))]
+    chunks = [chunk("Hi", None, 5), chunk("!", 2, 7)]
     provider = GeminiProvider("fake")
     provider.client = SimpleNamespace(models=SimpleNamespace(generate_content_stream=lambda **_: iter(chunks)))
     assert list(provider.stream_chat([ChatMessage("user", "x")], "m")) == ["Hi", "!", Usage(5, 2, 7)]

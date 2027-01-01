@@ -1,11 +1,20 @@
+import hashlib
+import math
 import os
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from api.auth import (SESSION_COOKIE, authenticate_user, create_session, create_user,
-                      current_user, public_user, revoke_session)
+                      current_user, normalize_email, public_user, revoke_session)
+from errors.exceptions import RateLimitError
+from rate_limit.limiter import RateLimiter
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+# Attempts per 15 minutes. The account limit is per address too, so a stranger
+# guessing passwords cannot lock the owner out.
+account_limiter = RateLimiter(limit=10, window=15 * 60)
+address_limiter = RateLimiter(limit=50, window=15 * 60)
 
 
 class RegisterRequest(BaseModel):
@@ -32,8 +41,22 @@ def register(payload: RegisterRequest, response: Response):
 
 
 @router.post("/login")
-def login(payload: LoginRequest, response: Response):
+def login(payload: LoginRequest, request: Request, response: Response):
+    address = request.client.host if request.client else "unknown"
+    account = f"login:{address}:{hashlib.sha256(normalize_email(payload.email).encode()).hexdigest()}"
+    try:
+        # Counted before the password check, so parallel guesses cannot slip through.
+        address_limiter.check(f"login:{address}")
+        account_limiter.check(account)
+    except RateLimitError as error:
+        minutes = math.ceil(error.retry_after / 60)
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many login attempts. Try again in {minutes} minute{'' if minutes == 1 else 's'}.",
+            headers={"Retry-After": str(error.retry_after)},
+        ) from error
     user = authenticate_user(payload.email, payload.password)
+    account_limiter.reset(account)
     set_session_cookie(response, create_session(user["id"]))
     return public_user(user)
 

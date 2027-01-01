@@ -66,8 +66,8 @@ export function LineChart({ title, data, height = 210, format, wholeNumbers, kin
             ))}
             {kind === "line" && rows.length > 1 && <>
               <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="var(--accent)" stopOpacity="0.28" />
-                <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+                <stop offset="0" stopColor="var(--chart-line)" stopOpacity="0.28" />
+                <stop offset="1" stopColor="var(--chart-line)" stopOpacity="0" />
               </linearGradient>
               <path fill={`url(#${fill})`} d={`${line}L${x(rows.length - 1)} ${bottom}L${x(0)} ${bottom}Z`} />
               <path className="line-chart__line" d={line} />

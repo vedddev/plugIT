@@ -140,7 +140,7 @@ def chat(
                     "role": "assistant",
                     "content": result.content,
                 },
-                "finish_reason": "stop",
+                "finish_reason": result.finish_reason or "stop",
             }
         ],
         "usage": {

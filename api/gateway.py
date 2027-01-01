@@ -13,6 +13,7 @@ from cache.redis_cache import RedisCache
 from fallback.retry import RetryExecutor
 from fallback.manager import CircuitManager
 from fallback.fallback import FallbackExecutor
+from errors.exceptions import RequestRejectedError
 from router.exceptions import AllProvidersFailedError
 
 
@@ -111,12 +112,18 @@ class SmartLLM:
                 response = self.retry.run(self.registry.get(selection.provider).chat, messages=messages, model=selection.model, **(generation or {}))
                 circuit.record_success()
                 return response
+            except RequestRejectedError:
+                raise
             except Exception:
                 circuit.record_failure()
                 print(f"[Fallback] Primary failed: {selection.provider}")
         else:
             print(f"[Fallback] Primary skipped: {selection.provider} (circuit OPEN)")
-        return self.fallback.execute(providers=self._fallback_providers(selection.provider), messages=messages, model_selector=self.selector.default_model, retry=self.retry, circuit_manager=self.circuit_manager)
+        return self.fallback.execute(providers=self._fallback_providers(selection.provider), messages=messages, model_selector=self.selector.default_model, retry=self.retry, circuit_manager=self.circuit_manager, generation=generation)
+
+    def _log_failure(self, selection: Selection, prompt: str, api_key_id: str, user_id: str) -> None:
+        """Log a request that produced no reply against the model it was meant for."""
+        self.tracker.log(provider=selection.provider, model=selection.model, prompt=prompt, input_tokens=0, output_tokens=0, total_tokens=0, latency_ms=0, cost=0, success=False, api_key_id=api_key_id, user_id=user_id)
 
     def chat(self, prompt: str, system_prompt: str | None = None, model: str | None = None, api_key_id: str = "anonymous", user_id: str = "legacy-system", generation: dict | None = None, messages: list[ChatMessage] | None = None) -> ChatResponse:
         """Complete ``messages``, or a single ``prompt`` when none are given.
@@ -150,7 +157,7 @@ class SmartLLM:
             self.tracker.log(provider=response.provider, model=response.model, prompt=prompt, input_tokens=response.usage.input_tokens, output_tokens=response.usage.output_tokens, total_tokens=response.usage.total_tokens, latency_ms=response.latency_ms, cost=response.cost, success=True, api_key_id=api_key_id, user_id=user_id)
             return response
         except Exception:
-            self.tracker.log(provider=selection.provider, model=selection.model, prompt=prompt, input_tokens=0, output_tokens=0, total_tokens=0, latency_ms=0, cost=0, success=False, api_key_id=api_key_id, user_id=user_id)
+            self._log_failure(selection, prompt, api_key_id, user_id)
             raise
 
     def prepare_stream(self, prompt: str, system_prompt: str | None = None, model: str | None = None, api_key_id: str = "anonymous", user_id: str = "legacy-system", generation: dict | None = None, messages: list[ChatMessage] | None = None) -> PreparedStream:
@@ -176,11 +183,15 @@ class SmartLLM:
                 iterator, first = self.retry.run(lambda: self._open_stream(provider, messages, chosen_model, generation))
                 print("[Stream] First chunk received")
                 return PreparedStream(iterator, first, provider_name, chosen_model, circuit, api_key_id, user_id, messages, started_at)
+            except RequestRejectedError:
+                self._log_failure(selection, prompt, api_key_id, user_id)
+                raise
             except Exception as error:
                 circuit.record_failure()
                 failures[provider_name] = error
                 print(f"[Stream] {provider_name} failed before first chunk")
                 print("[Gateway] Switching provider...")
+        self._log_failure(selection, prompt, api_key_id, user_id)
         raise AllProvidersFailedError(failures)
 
     def finish_stream(self, prepared: PreparedStream, prompt: str, success: bool | None) -> tuple[Usage, float]:

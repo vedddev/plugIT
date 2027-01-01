@@ -39,6 +39,10 @@ class AllProvidersFailedError(SmartLLMError):
 class RateLimitError(SmartLLMError):
     status_code, error_type, code = 429, "rate_limit_error", "rate_limit_exceeded"
 
+    def __init__(self, message: str | None = None, retry_after: int = 0):
+        super().__init__(message)
+        self.retry_after = retry_after
+
 
 class QuotaExceededError(SmartLLMError):
     status_code, error_type, code = 429, "insufficient_quota", "quota_exceeded"
@@ -50,6 +54,16 @@ class AuthenticationError(SmartLLMError):
 
 class ValidationError(SmartLLMError):
     status_code, error_type, code = 422, "invalid_request_error", "invalid_request"
+
+
+class RequestRejectedError(SmartLLMError):
+    """The provider refused the request itself, so sending it again cannot help."""
+
+    status_code, error_type, code = 400, "invalid_request_error", "invalid_request"
+
+
+class ContentBlockedError(RequestRejectedError):
+    code = "content_filter"
 
 
 class CacheError(SmartLLMError):

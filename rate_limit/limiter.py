@@ -1,3 +1,4 @@
+import math
 import threading
 import time
 
@@ -22,13 +23,22 @@ class RateLimiter:
             current, ttl = self._count_in_memory(api_key)
 
         if current > self.limit:
-            raise RateLimitError("Rate limit exceeded.")
+            raise RateLimitError("Rate limit exceeded.", retry_after=max(math.ceil(ttl), 1))
 
         return {
             "limit": self.limit,
             "remaining": max(self.limit - current, 0),
             "reset": max(int(ttl), 0),
         }
+
+    def reset(self, api_key: str) -> None:
+        """Forget the attempts counted so far."""
+        with self._lock:
+            self._windows.pop(api_key, None)
+        try:
+            self.connection.run(lambda client: client.delete(f"rate_limit:{api_key}"))
+        except RedisUnavailable:
+            pass
 
     def _count_in_redis(self, client, api_key: str) -> tuple[int, float]:
         key = f"rate_limit:{api_key}"

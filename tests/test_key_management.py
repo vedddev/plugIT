@@ -5,7 +5,7 @@ import gc
 from datetime import timedelta
 
 from errors.exceptions import AuthenticationError
-from key_management.store import APIKeyStore, utcnow
+from key_management.store import APIKeyStore, RevokedKeyError, utcnow
 
 
 class KeyManagementTests(unittest.TestCase):
@@ -29,13 +29,15 @@ class KeyManagementTests(unittest.TestCase):
 
     def test_revoke_rotate_and_expiration(self):
         record, old_key = self.store.create("client")
-        self.store.revoke(record["id"])
-        with self.assertRaises(AuthenticationError):
-            self.store.authenticate(old_key)
         rotated, new_key = self.store.rotate(record["id"])
         with self.assertRaises(AuthenticationError):
             self.store.authenticate(old_key)
         self.assertEqual(self.store.authenticate(new_key)["id"], record["id"])
+        self.store.revoke(record["id"])
+        with self.assertRaises(RevokedKeyError):
+            self.store.rotate(record["id"])
+        with self.assertRaises(AuthenticationError):
+            self.store.authenticate(new_key)
         _, expired = self.store.create("expired", utcnow() - timedelta(seconds=1))
         with self.assertRaises(AuthenticationError):
             self.store.authenticate(expired)

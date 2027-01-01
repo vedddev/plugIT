@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, ChevronDown, Copy, Plus, RotateCcw, Send, Square, Sparkles } from "lucide-react";
 import { useAuth } from "../services/AuthContext";
-import { buildRequestMessages, dropEmptyReply, getPlaygroundKey, listPlaygroundModels, streamCompletion, type PlaygroundModel } from "../services/playground";
+import { buildRequestMessages, dropEmptyReply, listPlaygroundModels, streamCompletion, type PlaygroundModel } from "../services/playground";
 
-type Message = { id: string; role: "user" | "assistant"; content: string };
+type Message = { id: string; role: "user" | "assistant"; content: string; model?: string };
 
 export function PlaygroundPage() {
   const { user } = useAuth();
@@ -18,19 +18,15 @@ export function PlaygroundPage() {
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
-  const apiKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
     setLoadingModels(true);
-    getPlaygroundKey(user.id).then((key) => {
-      apiKeyRef.current = key;
-      return listPlaygroundModels(key);
-    }).then((data) => {
+    listPlaygroundModels().then((data) => {
       if (!active) return;
       setModels(data);
-      setSelectedModel((current) => current || data[0]?.id || "auto");
+      setSelectedModel((current) => current || data[0]?.id || "");
     }).catch((reason: Error) => active && setError(reason.message)).finally(() => active && setLoadingModels(false));
     return () => { active = false; abortRef.current?.abort(); };
   }, [user]);
@@ -42,7 +38,7 @@ export function PlaygroundPage() {
 
   const send = async () => {
     const content = draft.trim();
-    if (!content || streaming || !apiKeyRef.current || !selectedModel) return;
+    if (!content || streaming || !selectedModel) return;
     const userMessage: Message = { id: crypto.randomUUID(), role: "user", content };
     const assistantId = crypto.randomUUID();
     const requestMessages = buildRequestMessages(messages, content);
@@ -50,8 +46,8 @@ export function PlaygroundPage() {
     setDraft(""); setError(null); setStreaming(true);
     const controller = new AbortController(); abortRef.current = controller;
     try {
-      await streamCompletion(apiKeyRef.current, requestMessages, selectedModel, supportsSampling ? { temperature, maxTokens } : {}, controller.signal, (text) => {
-        setMessages((current) => current.map((message) => message.id === assistantId ? { ...message, content: message.content + text } : message));
+      await streamCompletion(requestMessages, selectedModel, supportsSampling ? { temperature, maxTokens } : {}, controller.signal, (text, model) => {
+        setMessages((current) => current.map((message) => message.id === assistantId ? { ...message, content: message.content + text, model } : message));
       });
     } catch (reason) {
       if ((reason as Error).name !== "AbortError") setError((reason as Error).message);
@@ -62,8 +58,8 @@ export function PlaygroundPage() {
     <header className="playground__toolbar">
       <div className="playground__title"><div className="playground__title-icon"><Sparkles size={17} /></div><div><h1>RIM Playground</h1><p>Explore models through your gateway</p></div></div>
       <div className="playground__controls">
-        <label className="playground__model-select"><span>Model</span><select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} disabled={loadingModels || streaming}>{loadingModels && <option>Loading models…</option>}{models.map((model) => <option key={`${model.owned_by}-${model.id}`} value={model.id}>{model.id}</option>)}</select><ChevronDown size={14} /></label>
-        <div className="playground__provider"><Bot size={15} /><span>{activeModel ? activeModel.owned_by : "Gateway"}</span><small>{activeModel?.id || "Preparing models"}</small></div>
+        <label className="playground__model-select"><span>Model</span><select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)} disabled={loadingModels || streaming}>{loadingModels && <option>Loading models…</option>}{models.map((model) => <option key={`${model.owned_by}-${model.id}`} value={model.id}>{model.id === "auto" ? "Auto" : model.id}</option>)}</select><ChevronDown size={14} /></label>
+        <div className="playground__provider"><Bot size={15} /><span>{activeModel ? activeModel.owned_by : "Gateway"}</span><small>{activeModel ? (activeModel.id === "auto" ? "Picks a model for you" : activeModel.id) : loadingModels ? "Preparing models" : "No models available"}</small></div>
         {supportsSampling && <div style={{ display: "flex", alignItems: "center", gap: 8 }} aria-label="Generation settings">
           <label style={{ display: "grid", gridTemplateColumns: "auto 52px", alignItems: "center", gap: 6, color: "var(--color-text-subtle)", fontSize: 10 }}>Temperature <input style={samplingInputStyle} type="number" min="0" max="2" step="0.1" value={temperature} onChange={(event) => setTemperature(Math.min(2, Math.max(0, Number(event.target.value) || 0)))} disabled={streaming} /></label>
           <label style={{ display: "grid", gridTemplateColumns: "auto 52px", alignItems: "center", gap: 6, color: "var(--color-text-subtle)", fontSize: 10 }}>Max tokens <input style={samplingInputStyle} type="number" min="1" max="32768" step="1" value={maxTokens} onChange={(event) => setMaxTokens(Math.min(32768, Math.max(1, Number(event.target.value) || 1)))} disabled={streaming} /></label>
@@ -83,11 +79,11 @@ export function PlaygroundPage() {
   </div>;
 }
 
-function Welcome({ model }: { model?: PlaygroundModel }) { return <section className="playground__welcome"><div className="playground__welcome-icon"><Sparkles size={22} /></div><h2>What can I help you build?</h2><p>{model ? `${model.id} is ready through ${model.owned_by}.` : "Your available gateway models will appear here."}</p><div className="playground__suggestions"><span>Explain a codebase</span><span>Draft an API design</span><span>Debug an error</span></div></section>; }
+function Welcome({ model }: { model?: PlaygroundModel }) { return <section className="playground__welcome"><div className="playground__welcome-icon"><Sparkles size={22} /></div><h2>What can I help you build?</h2><p>{model?.id === "auto" ? "Auto picks a model for each message. Choose a specific one above if you prefer." : model ? `${model.id} is ready through ${model.owned_by}.` : "Your available gateway models will appear here."}</p><div className="playground__suggestions"><span>Explain a codebase</span><span>Draft an API design</span><span>Debug an error</span></div></section>; }
 
 const samplingInputStyle = { width: 52, padding: "5px 4px", border: "1px solid var(--color-border)", borderRadius: 6, background: "var(--color-surface)", color: "var(--color-text)", fontSize: 11, textAlign: "center" as const, outline: "none" };
 
-function ChatMessage({ message, streaming }: { message: Message; streaming: boolean }) { return <article className={`chat-message chat-message--${message.role}`}><div className="chat-message__avatar">{message.role === "user" ? "You" : <Bot size={16} />}</div><div className="chat-message__body"><div className="chat-message__label">{message.role === "user" ? "You" : "RIM"}</div>{message.content ? <Markdown content={message.content} /> : streaming && <div className="chat-message__typing"><i /><i /><i /></div>}{message.role === "assistant" && message.content && <CopyButton text={message.content} label="Copy response" />}</div></article>; }
+function ChatMessage({ message, streaming }: { message: Message; streaming: boolean }) { return <article className={`chat-message chat-message--${message.role}`}><div className="chat-message__avatar">{message.role === "user" ? "You" : <Bot size={16} />}</div><div className="chat-message__body"><div className="chat-message__label">{message.role === "user" ? "You" : message.model ? `RIM · ${message.model}` : "RIM"}</div>{message.content ? <Markdown content={message.content} /> : streaming && <div className="chat-message__typing"><i /><i /><i /></div>}{message.role === "assistant" && message.content && <CopyButton text={message.content} label="Copy response" />}</div></article>; }
 
 function Markdown({ content }: { content: string }) { const parts = content.split(/```([\w+-]*)\n?([\s\S]*?)```/g); return <div className="markdown">{parts.map((part, index) => index % 3 === 2 ? <CodeBlock key={index} language={parts[index - 1] || "text"} code={part} /> : index % 3 === 0 && part ? <p key={index}>{inlineText(part)}</p> : null)}</div>; }
 function inlineText(text: string) { return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((piece, index) => piece.startsWith("`") ? <code key={index}>{piece.slice(1, -1)}</code> : piece.startsWith("**") ? <strong key={index}>{piece.slice(2, -2)}</strong> : <span key={index}>{piece}</span>); }

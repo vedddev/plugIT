@@ -11,6 +11,7 @@ from uuid import uuid4
 from errors.exceptions import AuthenticationError
 
 KEY_PREFIX = "sk-smartllm-"
+PLAYGROUND_KEY_NAME = "RIM Playground"
 
 
 def utcnow() -> datetime:
@@ -60,16 +61,36 @@ class APIKeyStore:
         return key[:len(KEY_PREFIX) + 8]
 
     def create(self, name: str, expires_at: datetime | None = None, metadata: str | None = None, user_id: str | None = None) -> tuple[dict, str]:
+        with self._connection() as conn:
+            return self._insert(conn, name, expires_at, metadata, user_id)
+
+    def _insert(self, conn, name: str, expires_at: datetime | None, metadata: str | None, user_id: str | None) -> tuple[dict, str]:
         secret = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
         key = f"{KEY_PREFIX}{secret}"
         now, key_id, prefix = utcnow(), str(uuid4()), self._prefix(key)
         record = {"id": key_id, "name": name, "key_prefix": prefix, "is_active": True,
                   "expires_at": iso(expires_at), "created_at": iso(now), "updated_at": iso(now),
                   "last_used_at": None, "metadata": metadata}
-        with self._connection() as conn:
-            conn.execute("INSERT INTO api_keys (id,name,key_prefix,key_hash,is_active,expires_at,created_at,updated_at,last_used_at,metadata,user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                         (key_id, name, prefix, self._hash(key), 1, record["expires_at"], record["created_at"], record["updated_at"], None, metadata, user_id))
+        conn.execute("INSERT INTO api_keys (id,name,key_prefix,key_hash,is_active,expires_at,created_at,updated_at,last_used_at,metadata,user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (key_id, name, prefix, self._hash(key), 1, record["expires_at"], record["created_at"], record["updated_at"], None, metadata, user_id))
         return record, key
+
+    def playground_key(self, user_id: str) -> dict:
+        """The key that counts this user's playground requests, created on first use.
+
+        Its plaintext is never returned: the session authenticates the user.
+        """
+        now = iso(utcnow())
+        with self._connection() as conn:
+            # Take the write lock first, so simultaneous chats cannot create two.
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT id FROM api_keys WHERE user_id=? AND name=? AND is_active=1 AND (expires_at IS NULL OR expires_at>?) ORDER BY created_at LIMIT 1",
+                (user_id, PLAYGROUND_KEY_NAME, now),
+            ).fetchone()
+            key_id = row[0] if row else self._insert(conn, PLAYGROUND_KEY_NAME, None, None, user_id)[0]["id"]
+            conn.execute("UPDATE api_keys SET last_used_at=?,updated_at=? WHERE id=?", (now, now, key_id))
+        return {"id": key_id, "name": PLAYGROUND_KEY_NAME, "user_id": user_id}
 
     def _safe(self, row) -> dict | None:
         if not row:

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { CircleAlert, Coins, Gauge, Layers, Zap } from "lucide-react";
 import { TopBar } from "../layouts/TopBar";
-import { StatCard } from "../components/StatCard";
+import { ProviderName } from "../components/ProviderName";
+import { DashboardHero } from "../components/DashboardHero";
+import { StatCard, StatGrid } from "../components/StatCard";
 import { LineChart } from "../components/LineChart";
 import { DataTable, type Column } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
@@ -11,6 +13,7 @@ import { api, ApiError } from "../services/api";
 import { useToast } from "../services/toast";
 import {
   formatCost,
+  formatDay,
   formatInteger,
   formatLatency,
   formatNumber,
@@ -51,15 +54,15 @@ export function OverviewPage() {
   const recent = recentAsync.data?.data ?? [];
   const timeSeries = usage?.time_series ?? [];
   const requestsSeries = timeSeries.map((p) => ({
-    label: p.date.slice(5),
+    label: formatDay(p.date),
     value: p.requests,
   }));
   const tokensSeries = timeSeries.map((p) => ({
-    label: p.date.slice(5),
+    label: formatDay(p.date),
     value: p.total_tokens,
   }));
   const costSeries = timeSeries.map((p) => ({
-    label: p.date.slice(5),
+    label: formatDay(p.date),
     value: p.total_cost,
   }));
   const hasData = Boolean(stats && stats.total_requests > 0);
@@ -68,13 +71,13 @@ export function OverviewPage() {
     {
       key: "time",
       header: "Time",
-      cell: (r) => formatTime(r.created_at),
+      cell: (r) => <span className="cell-nowrap">{formatTime(r.created_at)}</span>,
       width: "100px",
     },
     {
       key: "provider",
       header: "Provider",
-      cell: (r) => r.provider ?? "—",
+      cell: (r) => <ProviderName name={r.provider} />,
       width: "120px",
     },
     {
@@ -122,125 +125,83 @@ export function OverviewPage() {
     <>
       <TopBar
         title="Overview"
-        description="Monitor gateway traffic, usage, latency, and provider performance."
+        description="What your gateway handled, and how well."
         period={period}
         onPeriodChange={setPeriod}
         onRefresh={refresh}
         loading={statsAsync.loading || usageAsync.loading}
       />
       <div className="page">
-        <section className="stat-grid">
-          <StatCard
-            label="Requests"
-            value={formatNumber(stats?.total_requests)}
-            detail={`${formatInteger(stats?.requests_today)} today`}
-          />
-          <StatCard
-            label="Tokens"
-            value={formatNumber(stats?.total_tokens)}
-            detail={
-              <span>
-                <span className="mono">{formatInteger(stats?.total_input_tokens)}</span> in ·{" "}
-                <span className="mono">{formatInteger(stats?.total_output_tokens)}</span> out
-              </span>
-            }
-          />
-          <StatCard
-            label="Estimated cost"
-            value={formatCost(stats?.total_cost)}
-            detail="Across selected period"
-          />
-          <StatCard
-            label="Average latency"
-            value={formatLatency(stats?.average_latency)}
-            detail="End-to-end response time"
-          />
-          <StatCard
-            label="Cache hit rate"
-            value={formatPercent(stats?.cache_hit_rate, 1)}
-            detail={
-              <span>
-                <span className="mono">{formatInteger(stats?.cache_hits)}</span> hits ·{" "}
-                <span className="mono">{formatInteger(stats?.cache_misses)}</span> misses
-              </span>
-            }
-          />
-          <StatCard
-            label="Error rate"
-            value={formatPercent(errorRate(stats), 2)}
-            detail={
-              <span>
-                <span className="mono">{formatInteger(stats?.failed_requests)}</span> failed of{" "}
-                <span className="mono">{formatInteger(stats?.total_requests)}</span>
-              </span>
-            }
-          />
-        </section>
-
-        {!hasData ? (
-          <EmptyState
-            title="No requests yet"
-            description={`No traffic has been recorded for the ${periodLabel(period)} range. Send a chat completion through the gateway to populate this view.`}
-          />
-        ) : (
+        {stats && !hasData && (
+          <section className="card">
+            <EmptyState
+              title="No requests yet"
+              description={`Nothing was sent through the gateway ${periodLabel(period)}. Send a message in the Playground to see it here.`}
+              action={<Link className="btn btn--primary btn--md" to="/playground">Open Playground</Link>}
+            />
+          </section>
+        )}
+        {hasData && (
           <>
-            <section className="chart-grid">
-              <article className="card chart-card chart-card--wide">
-                <header className="card__header">
-                  <h2>Request volume</h2>
-                  <span className="card__subtitle">Requests per day</span>
-                </header>
-                <LineChart
-                  data={requestsSeries}
-                  yFormat={(v) => formatNumber(v)}
-                />
-              </article>
-              <article className="card chart-card">
-                <header className="card__header">
-                  <h2>Token usage</h2>
-                  <span className="card__subtitle">Total tokens per day</span>
-                </header>
-                <LineChart
-                  data={tokensSeries}
-                  yFormat={(v) => formatNumber(v)}
-                />
-              </article>
-            </section>
+            <DashboardHero
+              total={stats?.total_requests ?? 0}
+              today={stats?.requests_today ?? 0}
+              days={requestsSeries}
+              metrics={providersAsync.data?.metrics ?? []}
+            />
+            <StatGrid>
+              <StatCard
+                label="Tokens"
+                icon={Layers}
+                tone="blue"
+                value={formatNumber(stats?.total_tokens)}
+                detail={`${formatNumber(stats?.total_input_tokens)} in, ${formatNumber(stats?.total_output_tokens)} out`}
+              />
+              <StatCard icon={Coins} tone="mint" label="Estimated cost" value={formatCost(stats?.total_cost)} />
+              <StatCard icon={Gauge} tone="yellow" label="Average latency" value={formatLatency(stats?.average_latency)} />
+              <StatCard
+                label="Cache hit rate"
+                icon={Zap}
+                tone="sky"
+                value={formatPercent(stats?.cache_hit_rate, 1)}
+                detail={`${formatInteger(stats?.cache_hits)} answered from cache`}
+              />
+              <StatCard
+                label="Error rate"
+                icon={CircleAlert}
+                tone="pink"
+                value={formatPercent(errorRate(stats), 2)}
+                detail={`${formatInteger(stats?.failed_requests)} failed`}
+              />
+            </StatGrid>
 
-            <section className="grid-2">
+            <section className="chart-grid">
               <article className="card">
-                <header className="card__header">
-                  <h2>Provider performance</h2>
-                  <span className="card__subtitle">Aggregated by provider</span>
-                </header>
-                <ProviderPerformanceTable metrics={providersAsync.data?.metrics ?? []} />
+                <header className="card__header"><h2>Tokens per day</h2></header>
+                <LineChart title="Tokens per day" data={tokensSeries} format={formatNumber} wholeNumbers />
               </article>
               <article className="card">
-                <header className="card__header">
-                  <h2>Recent requests</h2>
-                  <Link className="card__action" to="/requests">
-                    View all <ArrowRight size={14} />
-                  </Link>
-                </header>
-                <DataTable
-                  columns={recentColumns}
-                  data={recent}
-                  rowKey={(r) => r.id}
-                  isLoading={recentAsync.loading}
-                  emptyState="No requests in this period yet."
-                />
+                <header className="card__header"><h2>Estimated cost per day</h2></header>
+                <LineChart title="Estimated cost per day" data={costSeries} format={formatCost} kind="bars" />
               </article>
             </section>
 
             <section className="card">
+              <header className="card__header"><h2>Provider performance</h2></header>
+              <ProviderPerformanceTable metrics={providersAsync.data?.metrics ?? []} />
+            </section>
+
+            <section className="card">
               <header className="card__header">
-                <h2>Cost over time</h2>
-                <span className="card__subtitle">Estimated spend per day</span>
+                <h2>Recent requests</h2>
+                <Link className="card__action" to="/requests">View all requests</Link>
               </header>
-              <LineChart
-                data={costSeries}
-                yFormat={(v) => formatCost(v)}
-                height={160}
+              <DataTable
+                columns={recentColumns}
+                data={recent}
+                rowKey={(r) => r.id}
+                isLoading={recentAsync.loading}
+                emptyState="No requests in this period yet."
               />
             </section>
           </>
@@ -260,11 +221,11 @@ function periodLabel(period: Period): string {
     case "today":
       return "today";
     case "7d":
-      return "last 7 days";
+      return "in the last 7 days";
     case "30d":
-      return "last 30 days";
+      return "in the last 30 days";
     default:
-      return "all-time";
+      return "so far";
   }
 }
 
@@ -278,12 +239,11 @@ function ProviderPerformanceTable({ metrics }: { metrics: ProviderMetric[] }) {
       data={metrics}
       isLoading={false}
       columns={[
-        { key: "provider", header: "Provider", cell: (row) => <span className="provider-pill">{row.name}</span> },
-        { key: "requests", header: "Requests", align: "right", cell: (row) => formatInteger(row.requests), width: "110px" },
-        { key: "tokens", header: "Tokens", align: "right", cell: (row) => formatInteger(row.total_tokens), width: "120px" },
-        { key: "latency", header: "Avg latency", align: "right", cell: (row) => formatLatency(row.average_latency), width: "120px" },
-        { key: "error", header: "Error rate", align: "right", cell: (row) => formatPercent(row.error_rate, 2), width: "120px" },
-        { key: "cost", header: "Cost", align: "right", cell: (row) => formatCost(row.total_cost), width: "120px" },
+        { key: "provider", header: "Provider", cell: (row) => <ProviderName name={row.name} /> },
+        { key: "requests", header: "Requests", align: "right", cell: (row) => formatInteger(row.requests) },
+        { key: "latency", header: "Avg latency", align: "right", cell: (row) => formatLatency(row.average_latency) },
+        { key: "error", header: "Error rate", align: "right", cell: (row) => formatPercent(row.error_rate, 2) },
+        { key: "cost", header: "Cost", align: "right", cell: (row) => formatCost(row.total_cost) },
       ]}
     />
   );

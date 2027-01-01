@@ -4,10 +4,10 @@ interface StatusDotProps {
 }
 
 const COLOR: Record<StatusDotProps["status"], string> = {
-  ok: "var(--color-success)",
-  degraded: "var(--color-warning)",
-  down: "var(--color-danger)",
-  neutral: "var(--color-text-muted)",
+  ok: "var(--good)",
+  degraded: "var(--provider-gemini)",
+  down: "var(--bad)",
+  neutral: "var(--subtle)",
 };
 
 export function StatusDot({ status, label }: StatusDotProps) {

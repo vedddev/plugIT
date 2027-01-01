@@ -60,19 +60,19 @@ export function ApiKeysPage() {
         key: "created",
         header: "Created",
         width: "180px",
-        cell: (row) => formatTimestamp(row.created_at),
+        cell: (row) => <span className="cell-nowrap">{formatTimestamp(row.created_at)}</span>,
       },
       {
         key: "last_used",
         header: "Last used",
         width: "140px",
-        cell: (row) => formatRelative(row.last_used_at),
+        cell: (row) => <span className="cell-nowrap">{formatRelative(row.last_used_at)}</span>,
       },
       {
         key: "expires",
         header: "Expires",
         width: "160px",
-        cell: (row) => (row.expires_at ? formatTimestamp(row.expires_at) : "Never"),
+        cell: (row) => <span className="cell-nowrap">{row.expires_at ? formatTimestamp(row.expires_at) : "Never"}</span>,
       },
       {
         key: "actions",
@@ -125,18 +125,17 @@ export function ApiKeysPage() {
     <>
       <TopBar
         title="API keys"
-        description="Manage tokens used to authenticate against the Rim gateway."
+        description="Keys your apps use to send requests through the gateway."
         onRefresh={refresh}
         loading={asyncState.loading}
       />
       <div className="page">
-        <section className="card card--padded">
-          <header className="card__header card__header--with-action">
+        <section className="card">
+          <header className="card__header">
             <div>
-              <h2>Active tokens</h2>
+              <h2>Your keys</h2>
               <p className="muted small">
-                Secrets are never stored on the server. Newly generated keys are
-                shown only once after creation or rotation.
+                A key is shown only once, when you create or rotate it.
               </p>
             </div>
             <Button

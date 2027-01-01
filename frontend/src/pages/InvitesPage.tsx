@@ -62,7 +62,7 @@ export function InvitesPage() {
       cell: (row) => <span className={`pill ${STATUS[row.status].pill}`}>{STATUS[row.status].label}</span>,
     },
     { key: "used_by", header: "Joined as", cell: (row) => row.used_by ?? "—" },
-    { key: "expires", header: "Expires", width: "180px", cell: (row) => formatTimestamp(row.expires_at) },
+    { key: "expires", header: "Expires", width: "180px", cell: (row) => <span className="cell-nowrap">{formatTimestamp(row.expires_at)}</span> },
     {
       key: "actions",
       header: "",
@@ -81,8 +81,8 @@ export function InvitesPage() {
     <>
       <TopBar title="Invites" description="Choose who can create an account." onRefresh={reload} loading={loading} />
       <div className="page">
-        <section className="card card--padded">
-          <header className="card__header card__header--with-action">
+        <section className="card">
+          <header className="card__header">
             <div>
               <h2>Invite links</h2>
               <p className="muted small">Each link creates one account and stops working after 7 days.</p>

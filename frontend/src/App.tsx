@@ -5,6 +5,7 @@ import { RequestsPage } from "./pages/RequestsPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { ApiKeysPage } from "./pages/ApiKeysPage";
+import { InvitesPage } from "./pages/InvitesPage";
 import { UsagePage } from "./pages/UsagePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PlaygroundPage } from "./pages/PlaygroundPage";
@@ -35,6 +36,7 @@ function ProtectedRoutes() {
         <Route path="/providers" element={<ProvidersPage />} />
         <Route path="/models" element={<ModelsPage />} />
         <Route path="/api-keys" element={<ApiKeysPage />} />
+        {user.role === "admin" && <Route path="/invites" element={<InvitesPage />} />}
         <Route path="/usage" element={<UsagePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/playground" replace />} />

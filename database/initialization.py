@@ -29,6 +29,15 @@ def _ensure_legacy_owner(connection) -> None:
     )
 
 
+def _ensure_admin(connection) -> None:
+    """Installs from before invites have no admin, so the oldest account becomes it."""
+    connection.execute(
+        """UPDATE users SET role = 'admin'
+           WHERE id = (SELECT id FROM users WHERE role = 'user' AND is_active = 1 ORDER BY created_at LIMIT 1)
+             AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')"""
+    )
+
+
 def initialize_database(database_url: str | None = None) -> None:
     """Create the application tables and indexes if they do not exist.
 
@@ -41,6 +50,7 @@ def initialize_database(database_url: str | None = None) -> None:
         for statement in SCHEMA_STATEMENTS:
             connection.execute(statement)
         _ensure_legacy_owner(connection)
+        _ensure_admin(connection)
         existing_columns = {
             row["name"] for row in connection.execute("PRAGMA table_info(request_events)")
         }

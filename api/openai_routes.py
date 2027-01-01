@@ -45,7 +45,7 @@ class EventStream(StreamingResponse):
 def authorize_completion(response: Response, api_key: dict = Depends(require_api_key)) -> dict:
     """Checks shared by every endpoint that spends provider tokens."""
     _apply_rate_limit(response, api_key["id"])
-    check_quota(api_key["id"])
+    check_quota(api_key["user_id"])
     return api_key
 
 

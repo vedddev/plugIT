@@ -7,7 +7,7 @@ import {
   KeyRound,
   BarChart3,
   Settings as SettingsIcon,
-  BookOpen, LogOut, UserRound,
+  BookOpen, LogOut, UserPlus, UserRound,
 } from "lucide-react";
 import { useAuth } from "../services/AuthContext";
 import { getUserDisplayName, getUserInitials } from "../services/user";
@@ -15,6 +15,7 @@ import { getUserDisplayName, getUserInitials } from "../services/user";
 const navItems = [
   { to: "/playground", label: "Playground", icon: Bot },
   { to: "/api-keys", label: "API Keys", icon: KeyRound },
+  { to: "/invites", label: "Invites", icon: UserPlus, adminOnly: true },
   { to: "/models", label: "Models", icon: Boxes },
   { to: "/usage", label: "Usage", icon: BarChart3 },
   { to: "/requests", label: "Requests", icon: ListOrdered },
@@ -35,7 +36,7 @@ export function Sidebar() {
         </div>
       </div>
       <nav className="sidebar__nav">
-        {navItems.map((item) => {
+        {navItems.filter((item) => !item.adminOnly || user?.role === "admin").map((item) => {
           const Icon = item.icon;
           return (
             <NavLink

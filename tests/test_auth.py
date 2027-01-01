@@ -53,6 +53,7 @@ def test_invalid_login_and_duplicate_email(tmp_path, monkeypatch):
     with TestClient(app) as client:
         payload = {"email": "dup@example.com", "password": "safe-pass-123"}
         assert client.post("/auth/register", json=payload).status_code == 201
+        payload["invite"] = client.post("/admin/invites", json={}).json()["token"]
         assert client.post("/auth/register", json=payload).status_code == 409
         client.post("/auth/logout")
         assert client.post("/auth/login", json={"email": payload["email"], "password": "wrong-pass"}).status_code == 401
@@ -72,7 +73,7 @@ def test_openai_bearer_key_auth_tracks_the_key_owner(tmp_path, monkeypatch):
     from api.server import app
     with TestClient(app) as user_a, TestClient(app) as user_b:
         registered = user_a.post("/auth/register", json={"name": "User A", "email": "a@key.test", "password": "safe-pass-123"})
-        user_b.post("/auth/register", json={"name": "User B", "email": "b@key.test", "password": "safe-pass-123"})
+        user_b.post("/auth/register", json={"name": "User B", "email": "b@key.test", "password": "safe-pass-123", "invite": user_a.post("/admin/invites", json={}).json()["token"]})
         key_response = user_a.post("/admin/api-keys", json={"name": "integration key"})
         assert key_response.status_code == 200
         key = key_response.json()["key"]

@@ -120,6 +120,20 @@ export interface ApiKeyCreated extends ApiKey {
   key: string;
 }
 
+export interface Invite {
+  id: string;
+  note: string | null;
+  status: "active" | "used" | "expired" | "revoked";
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+  used_by: string | null;
+}
+
+export interface InviteCreated extends Invite {
+  token: string;
+}
+
 export interface FiltersResponse {
   providers: string[];
   models: { model: string; provider: string | null }[];

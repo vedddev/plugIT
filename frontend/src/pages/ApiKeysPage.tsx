@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Copy, RefreshCcw, X, ShieldOff } from "lucide-react";
+import { Plus, RefreshCcw, X, ShieldOff } from "lucide-react";
 import { TopBar } from "../layouts/TopBar";
 import { Button } from "../components/Button";
 import { DataTable, type Column } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
 import { Modal } from "../components/Modal";
+import { SecretDisplay } from "../components/SecretDisplay";
 import { useAsync } from "../hooks/useAsync";
 import { api, ApiError } from "../services/api";
 import { useToast } from "../services/toast";
@@ -202,7 +203,7 @@ export function ApiKeysPage() {
           </div>
         }
       >
-        {created && <SecretDisplay name={created.name} secret={created.key} warning="Copy this secret now. It cannot be retrieved again." />}
+        {created && <SecretDisplay label={`Secret for ${created.name}`} secret={created.key} warning="Copy this secret now. It cannot be retrieved again." />}
       </Modal>
 
       <Modal
@@ -219,7 +220,7 @@ export function ApiKeysPage() {
           </div>
         }
       >
-        {rotated && <SecretDisplay name={rotated.name} secret={rotated.key} warning="The previous secret is now invalid. Copy the new secret now." />}
+        {rotated && <SecretDisplay label={`Secret for ${rotated.name}`} secret={rotated.key} warning="The previous secret is now invalid. Copy the new secret now." />}
       </Modal>
 
       <Modal
@@ -346,37 +347,5 @@ function CreateKeyForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-function SecretDisplay({ name, secret, warning }: { name: string; secret: string; warning: string }) {
-  const toast = useToast();
-  return (
-    <div>
-      <div className="alert alert--warning">{warning}</div>
-      <div className="form-field">
-        <span className="form-field__label">Secret for {name}</span>
-        <div className="secret-display">
-          <code className="mono secret-display__value">{secret}</code>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (navigator.clipboard?.writeText) {
-                navigator.clipboard
-                  .writeText(secret)
-                  .then(() => toast.show("success", "Copied", "Secret copied to clipboard."))
-                  .catch(() => toast.show("error", "Copy failed", "Copy the secret manually from the field above."));
-              } else {
-                toast.show("error", "Copy unsupported", "Copy the secret manually from the field above.");
-              }
-            }}
-          >
-            <Copy size={14} />
-            Copy
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }

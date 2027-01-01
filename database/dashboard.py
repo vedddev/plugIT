@@ -84,16 +84,16 @@ def key_usage(api_key_id: str, database_url: str | None = None) -> dict:
     }
 
 
-def key_tokens_since(api_key_id: str, date: str, database_url: str | None = None) -> int:
-    """Tokens one API key has used since the start of ``date`` (YYYY-MM-DD, UTC).
+def user_tokens_since(user_id: str, date: str, database_url: str | None = None) -> int:
+    """Tokens all of one user's keys have used since the start of ``date`` (YYYY-MM-DD, UTC).
 
     A bare date sorts before every timestamp on that day, with or without
     fractional seconds.
     """
     with session(database_url) as connection:
         return connection.execute(
-            "SELECT COALESCE(SUM(total_tokens), 0) FROM request_events WHERE api_key_id = ? AND created_at >= ?",
-            (api_key_id, date),
+            "SELECT COALESCE(SUM(total_tokens), 0) FROM request_events WHERE user_id = ? AND created_at >= ?",
+            (user_id, date),
         ).fetchone()[0]
 
 

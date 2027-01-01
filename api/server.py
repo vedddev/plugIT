@@ -11,6 +11,7 @@ from api.dependencies import gateway
 from api.schemas import ChatRequest, ChatResponseModel
 from api.openai_routes import EventStream, authorize_completion, close_stream, open_stream, router as openai_router, run_completion
 from api.admin_routes import router as admin_router
+from api.invite_routes import router as invite_router
 from api.dashboard_routes import router as dashboard_router
 from api.playground_routes import router as playground_router
 from api.auth_routes import router as auth_router
@@ -40,6 +41,7 @@ app.add_middleware(
 
 app.include_router(openai_router)
 app.include_router(admin_router)
+app.include_router(invite_router)
 app.include_router(dashboard_router)
 app.include_router(playground_router)
 app.include_router(auth_router)

@@ -83,6 +83,7 @@ def rig(tmp_path, monkeypatch):
 
     from api import admin_routes, auth, openai_routes, server
     from api.gateway import SmartLLM
+    from database.dashboard import record_request
     from key_management.store import APIKeyStore
     from providers.registry import ProviderRegistry
 
@@ -102,5 +103,12 @@ def rig(tmp_path, monkeypatch):
     with TestClient(server.app, raise_server_exceptions=False) as client:
         user = client.post("/auth/register", json={"name": "A", "email": "a@rig.test", "password": "safe-pass-123"}).json()
         key = client.post("/admin/api-keys", json={"name": "rig"}).json()
-        yield SimpleNamespace(client=client, provider=provider, gateway=gateway, usage=usage, store=store,
+
+        def spend(tokens, when=None):
+            """Record ``tokens`` used by this key, now or at an ISO timestamp."""
+            record_request(api_key_id=key["id"], user_id=user["id"], provider="groq", model="m", input_tokens=tokens,
+                           output_tokens=0, total_tokens=tokens, latency_ms=1, cost=0, cached=False, success=True,
+                           created_at=when)
+
+        yield SimpleNamespace(spend=spend, client=client, provider=provider, gateway=gateway, usage=usage, store=store,
                               user=user, key_id=key["id"], headers={"Authorization": f"Bearer {key['key']}"})

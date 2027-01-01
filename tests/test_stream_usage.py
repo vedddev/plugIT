@@ -99,7 +99,8 @@ def test_client_disconnect_still_counts(rig, endpoint):
     assert _totals(rig)["failed_requests"] == 0
 
 
-def test_streaming_alone_can_exhaust_the_quota(rig):
+def test_streaming_alone_can_exhaust_the_quota(rig, monkeypatch):
+    monkeypatch.setenv("SMARTLLM_QUOTA_TOKENS", "5000")
     rig.provider.chunks = ("Hi", Usage(2000, 3000, 5000))
     assert rig.client.post("/v1/chat/completions", headers=rig.headers, json=BODY).status_code == 200
     blocked = rig.client.post("/v1/chat/completions", headers=rig.headers, json=BODY)
@@ -107,9 +108,10 @@ def test_streaming_alone_can_exhaust_the_quota(rig):
 
 
 def test_quota_limit_is_configurable(rig, monkeypatch):
-    monkeypatch.setenv("SMARTLLM_QUOTA_TOKENS", "10000")
-    rig.usage.total_tokens = 5000
-    assert rig.client.post("/v1/chat/completions", headers=rig.headers, json=BODY).status_code == 200
+    rig.spend(5000)
+    for limit, status in (("5000", 429), ("10000", 200)):
+        monkeypatch.setenv("SMARTLLM_QUOTA_TOKENS", limit)
+        assert rig.client.post("/v1/chat/completions", headers=rig.headers, json=BODY).status_code == status
 
 
 def _chunk(text=None, usage=None):

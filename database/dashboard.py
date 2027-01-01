@@ -84,6 +84,19 @@ def key_usage(api_key_id: str, database_url: str | None = None) -> dict:
     }
 
 
+def key_tokens_since(api_key_id: str, date: str, database_url: str | None = None) -> int:
+    """Tokens one API key has used since the start of ``date`` (YYYY-MM-DD, UTC).
+
+    A bare date sorts before every timestamp on that day, with or without
+    fractional seconds.
+    """
+    with session(database_url) as connection:
+        return connection.execute(
+            "SELECT COALESCE(SUM(total_tokens), 0) FROM request_events WHERE api_key_id = ? AND created_at >= ?",
+            (api_key_id, date),
+        ).fetchone()[0]
+
+
 def stats(user_id: str, period: DashboardPeriod = "today", database_url: str | None = None) -> dict:
     where, params = _where(user_id, period)
     query = f"""SELECT COUNT(*) AS total_requests,

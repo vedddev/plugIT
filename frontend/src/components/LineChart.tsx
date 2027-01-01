@@ -1,141 +1,107 @@
-import { useMemo } from "react";
+import { useId, useState, type PointerEvent } from "react";
+import { useWidth } from "../hooks/useWidth";
+import { niceScale, smoothPath } from "../services/chart";
 
 interface LineChartProps {
+  title: string;
   data: { label: string; value: number }[];
   height?: number;
-  yFormat?: (value: number) => string;
+  format: (value: number) => string;
+  wholeNumbers?: boolean;
+  kind?: "line" | "bars";
 }
 
-// A small SVG line/area chart without external dependencies. Stays readable
-// in a light theme, scales fluidly, and renders nothing when no data exists.
-export function LineChart({ data, height = 180, yFormat }: LineChartProps) {
-  const safeData = useMemo(() => data.filter((d) => Number.isFinite(d.value)), [data]);
-  const { points, area, max, ticks, gridLines } = useMemo(() => {
-    if (!safeData.length) {
-      return { points: "", area: "", max: 0, ticks: [] as number[], gridLines: [] as { y: number; value: number }[] };
-    }
-    const width = 600;
-    const innerHeight = height;
-    const padding = { top: 12, right: 8, bottom: 22, left: 40 };
-    const innerWidth = width - padding.left - padding.right;
-    const maxValue = Math.max(...safeData.map((d) => d.value), 1);
-    const niceMax = niceCeiling(maxValue);
-    const stepX = safeData.length > 1 ? innerWidth / (safeData.length - 1) : 0;
-    const scaleY = (value: number) =>
-      padding.top + (innerHeight - padding.top - padding.bottom) *
-      (1 - value / niceMax);
-    const pointList = safeData.map((d, i) => {
-      const x = padding.left + stepX * i;
-      const y = scaleY(d.value);
-      return { x, y };
-    });
-    const pointsStr = pointList
-      .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
-      .join(" ");
-    const areaStr =
-      `${padding.left},${padding.top + (innerHeight - padding.top - padding.bottom)} ` +
-      pointsStr +
-      ` ${(padding.left + stepX * (pointList.length - 1)).toFixed(2)},${padding.top + (innerHeight - padding.top - padding.bottom)}`;
-    const gridLineCount = 3;
-    const grid = Array.from({ length: gridLineCount + 1 }, (_, i) => {
-      const value = (niceMax / gridLineCount) * i;
-      return { y: scaleY(value), value };
-    });
-    return { points: pointsStr, area: areaStr, max: niceMax, ticks: grid, gridLines: grid };
-  }, [safeData, height]);
+const PAD = { top: 30, right: 8, bottom: 26, left: 54 };
 
-  if (!safeData.length) {
-    return (
-      <div className="chart-empty" style={{ height }}>
-        No data points in this range.
-      </div>
-    );
-  }
+export function LineChart({ title, data, height = 210, format, wholeNumbers, kind = "line" }: LineChartProps) {
+  const fill = useId();
+  const { ref, width } = useWidth<HTMLDivElement>();
+  const [active, setActive] = useState<number | null>(null);
+  const rows = data.filter((item) => Number.isFinite(item.value));
 
-  const padding = { top: 12, right: 8, bottom: 22, left: 40 };
-  const width = 600;
-  const innerWidth = width - padding.left - padding.right;
+  const { max, ticks } = niceScale(Math.max(0, ...rows.map((item) => item.value)), wholeNumbers);
+  const innerWidth = Math.max(width - PAD.left - PAD.right, 1);
+  const bottom = height - PAD.bottom;
+  const slot = innerWidth / Math.max(rows.length, 1);
+  const barWidth = Math.min(slot * 0.62, 30);
+  const x = (index: number) => {
+    if (kind === "bars" || rows.length === 1) return PAD.left + slot * (index + 0.5);
+    return PAD.left + (innerWidth * index) / (rows.length - 1);
+  };
+  const y = (value: number) => bottom - ((bottom - PAD.top) * value) / max;
+  const line = smoothPath(rows.map((item, index) => ({ x: x(index), y: y(item.value) })));
+  // Leave room for each date: show every label, or every second, third… one.
+  const every = Math.max(1, Math.ceil(rows.length / Math.max(1, Math.floor(innerWidth / 64))));
+  const shown = active !== null && active < rows.length ? active : null;
+
+  const pick = (event: PointerEvent<HTMLDivElement>) => {
+    const position = event.clientX - event.currentTarget.getBoundingClientRect().left - PAD.left;
+    const index = kind === "bars" ? Math.floor(position / slot) : Math.round((position / innerWidth) * (rows.length - 1));
+    setActive(Math.min(rows.length - 1, Math.max(0, index)));
+  };
 
   return (
-    <svg
-      className="line-chart"
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label="Time series chart"
-    >
-      {gridLines.map((g) => (
-        <g key={g.y}>
-          <line
-            x1={padding.left}
-            x2={width - padding.right}
-            y1={g.y}
-            y2={g.y}
-            stroke="var(--color-border)"
-            strokeWidth={1}
-          />
-          <text
-            x={padding.left - 6}
-            y={g.y + 3}
-            textAnchor="end"
-            className="chart-axis-label"
-          >
-            {yFormat ? yFormat(g.value) : Math.round(g.value).toString()}
-          </text>
-        </g>
-      ))}
-      <polygon points={area} fill="var(--color-accent-soft)" />
-      <polyline
-        points={points}
-        fill="none"
-        stroke="var(--color-accent)"
-        strokeWidth={1.5}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      {safeData.map((d, i) => {
-        const stepX = safeData.length > 1 ? innerWidth / (safeData.length - 1) : 0;
-        const x = padding.left + stepX * i;
-        const value = d.value / max;
-        const innerHeight = height - padding.top - padding.bottom;
-        const y = padding.top + innerHeight * (1 - value);
-        return (
-          <circle
-            key={`${d.label}-${i}`}
-            cx={x}
-            cy={y}
-            r={2.5}
-            fill="var(--color-accent)"
-          />
-        );
-      })}
-      <text
-        x={padding.left}
-        y={height - 6}
-        className="chart-axis-label"
-      >
-        {safeData[0].label}
-      </text>
-      <text
-        x={width - padding.right}
-        y={height - 6}
-        textAnchor="end"
-        className="chart-axis-label"
-      >
-        {safeData[safeData.length - 1].label}
-      </text>
-    </svg>
+    <div className="line-chart">
+      <div className="line-chart__plot" ref={ref} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setActive(null)}>
+        {!rows.length ? (
+          <div className="chart-empty">No data in this period.</div>
+        ) : width > 0 && (
+          <svg width={width} height={height} aria-hidden="true">
+            {ticks.map((tick) => (
+              <g key={tick}>
+                <line className="line-chart__grid" x1={PAD.left} x2={width - PAD.right} y1={y(tick)} y2={y(tick)} />
+                <text className="chart-axis-label" x={PAD.left - 10} y={y(tick) + 4} textAnchor="end">{format(tick)}</text>
+              </g>
+            ))}
+            {kind === "bars" && rows.map((item, index) => (
+              <rect
+                key={index}
+                className={`line-chart__bar${index === (shown ?? rows.length - 1) ? " line-chart__bar--on" : ""}`}
+                x={x(index) - barWidth / 2}
+                y={y(item.value)}
+                width={barWidth}
+                height={bottom - y(item.value)}
+                rx={Math.min(6, barWidth / 3)}
+              />
+            ))}
+            {kind === "line" && rows.length > 1 && <>
+              <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="var(--accent)" stopOpacity="0.28" />
+                <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+              </linearGradient>
+              <path fill={`url(#${fill})`} d={`${line}L${x(rows.length - 1)} ${bottom}L${x(0)} ${bottom}Z`} />
+              <path className="line-chart__line" d={line} />
+            </>}
+            {kind === "line" && shown !== null && <line className="line-chart__cursor" x1={x(shown)} x2={x(shown)} y1={PAD.top} y2={bottom} />}
+            {kind === "line" && <circle
+              className="line-chart__dot"
+              cx={x(shown ?? rows.length - 1)}
+              cy={y(rows[shown ?? rows.length - 1].value)}
+              r={7}
+            />}
+            {rows.map((item, index) => index % every === 0 && (
+              <text
+                key={`${item.label}-${index}`}
+                className="chart-axis-label"
+                x={x(index)}
+                y={height - 6}
+                textAnchor={rows.length === 1 || kind === "bars" ? "middle" : index === 0 ? "start" : index === rows.length - 1 ? "end" : "middle"}
+              >
+                {item.label}
+              </text>
+            ))}
+          </svg>
+        )}
+        {shown !== null && (
+          <div className="line-chart__tip" style={{ left: Math.min(Math.max(x(shown), 62), width - 62) }}>
+            {rows[shown].label}<strong>{format(rows[shown].value)}</strong>
+          </div>
+        )}
+      </div>
+      <table className="sr-only">
+        <caption>{title}</caption>
+        <tbody>{rows.map((item, index) => <tr key={index}><th scope="row">{item.label}</th><td>{format(item.value)}</td></tr>)}</tbody>
+      </table>
+    </div>
   );
-}
-
-function niceCeiling(value: number): number {
-  if (value <= 1) return 1;
-  const exp = Math.floor(Math.log10(value));
-  const fraction = value / Math.pow(10, exp);
-  let nice: number;
-  if (fraction <= 1) nice = 1;
-  else if (fraction <= 2) nice = 2;
-  else if (fraction <= 5) nice = 5;
-  else nice = 10;
-  return nice * Math.pow(10, exp);
 }

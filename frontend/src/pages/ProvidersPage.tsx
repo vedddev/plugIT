@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TopBar } from "../layouts/TopBar";
 import { DataTable, type Column } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
+import { ProviderName } from "../components/ProviderName";
 import { StatusDot } from "../components/StatusDot";
 import { useAsync } from "../hooks/useAsync";
 import { api, ApiError } from "../services/api";
@@ -43,13 +44,10 @@ export function ProvidersPage() {
       key: "provider",
       header: "Provider",
       cell: (row) => (
-        <div className="provider-cell">
-          <StatusDot status={row.status} />
-          <div>
-            <div className="provider-cell__name">{row.name}</div>
-            <div className="provider-cell__sub">
-              {row.registered ? "Registered" : "Observed in traffic"}
-            </div>
+        <div>
+          <strong><ProviderName name={row.name} /></strong>
+          <div className="provider-cell__sub cell-nowrap">
+            {row.registered ? "Connected" : "Seen in traffic"}
           </div>
         </div>
       ),
@@ -57,7 +55,7 @@ export function ProvidersPage() {
     {
       key: "models",
       header: "Models",
-      cell: (row) => <span className="mono">{row.models}</span>,
+      cell: (row) => <div className="model-list">{row.models.split(", ").map((model) => <span className="mono" key={model}>{model}</span>)}</div>,
     },
     {
       key: "status",
@@ -99,14 +97,14 @@ export function ProvidersPage() {
     <>
       <TopBar
         title="Providers"
-        description="Registered providers, configured models, and traffic health."
+        description="The AI services your gateway sends requests to."
         period={period}
         onPeriodChange={setPeriod}
         onRefresh={refresh}
         loading={asyncState.loading}
       />
       <div className="page">
-        <section className="card card--padded">
+        <section className="card">
           <DataTable
             columns={columns}
             data={rows}

@@ -4,6 +4,7 @@ import { TopBar } from "../layouts/TopBar";
 import { Button } from "../components/Button";
 import { DataTable, type Column } from "../components/DataTable";
 import { Modal } from "../components/Modal";
+import { ProviderName } from "../components/ProviderName";
 import { EmptyState } from "../components/EmptyState";
 import { useAsync } from "../hooks/useAsync";
 import { api, ApiError } from "../services/api";
@@ -14,6 +15,7 @@ import {
   formatLatency,
   formatTimestamp,
 } from "../services/format";
+import { providerLabel } from "../services/providers";
 import type { Period, RequestEvent, RequestStatus } from "../types/api";
 
 const PAGE_SIZE = 25;
@@ -85,13 +87,11 @@ export function RequestsPage() {
       key: "time",
       header: "Time",
       cell: (row) => (
-        <div>
-          <div>{formatTimestamp(row.created_at)}</div>
-        </div>
+        <span className="cell-nowrap">{formatTimestamp(row.created_at)}</span>
       ),
       width: "180px",
     },
-    { key: "provider", header: "Provider", cell: (row) => row.provider ?? "—", width: "120px" },
+    { key: "provider", header: "Provider", cell: (row) => <ProviderName name={row.provider} />, width: "120px" },
     {
       key: "model",
       header: "Model",
@@ -130,7 +130,7 @@ export function RequestsPage() {
     <>
       <TopBar
         title="Requests"
-        description="Inspect every request handled by the Rim gateway."
+        description="Every request the gateway handled. Select one to see its details."
         period={period}
         onPeriodChange={setPeriod}
         onRefresh={refresh}
@@ -242,7 +242,7 @@ export function RequestsPage() {
           </div>
         </section>
 
-        <section className="card card--padded">
+        <section className="card">
           <DataTable
             columns={columns}
             data={requestsAsync.data?.data ?? []}
@@ -311,7 +311,7 @@ function RequestDetail({ request }: { request: RequestEvent }) {
     <div className="detail">
       <dl className="detail__grid">
         <DetailRow label="Timestamp" value={formatTimestamp(request.created_at)} />
-        <DetailRow label="Provider" value={request.provider ?? "—"} />
+        <DetailRow label="Provider" value={request.provider ? providerLabel(request.provider) : "—"} />
         <DetailRow label="Model" value={request.model ?? "—"} mono />
         <DetailRow label="API key" value={shortId(request.api_key_id)} mono />
         <DetailRow label="Status" value={

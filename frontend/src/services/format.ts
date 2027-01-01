@@ -55,3 +55,10 @@ export function formatRelative(value: string | Date | null | undefined): string 
   const day = Math.round(hr / 24); if (day < 30) return `${day}d ago`;
   return formatDate(date);
 }
+
+/** A chart label for a calendar day such as "2026-12-30", without shifting it between time zones. */
+export function formatDay(day: string): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!parts) return day;
+  return new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}

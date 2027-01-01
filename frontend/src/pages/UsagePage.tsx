@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { Activity, ArrowDownToLine, ArrowUpFromLine, Coins, Layers, Zap } from "lucide-react";
 import { TopBar } from "../layouts/TopBar";
-import { StatCard } from "../components/StatCard";
+import { ProviderName } from "../components/ProviderName";
+import { StatCard, StatGrid } from "../components/StatCard";
 import { DataTable, type Column } from "../components/DataTable";
 import { HorizontalBars } from "../components/HorizontalBars";
 import { EmptyState } from "../components/EmptyState";
@@ -12,6 +14,7 @@ import {
   formatInteger,
   formatNumber,
 } from "../services/format";
+import { providerColor } from "../services/providers";
 import type { Period, UsageBucket } from "../types/api";
 
 export function UsagePage() {
@@ -40,55 +43,57 @@ export function UsagePage() {
   const usage = usageAsync.data;
 
   const providerColumns: Column<UsageBucket>[] = [
-    { key: "name", header: "Provider", cell: (row) => <span className="provider-pill">{row.name}</span> },
-    { key: "requests", header: "Requests", align: "right", cell: (row) => formatInteger(row.requests), width: "120px" },
-    { key: "tokens", header: "Tokens", align: "right", cell: (row) => formatInteger(row.total_tokens), width: "120px" },
-    { key: "cost", header: "Cost", align: "right", cell: (row) => formatCost(row.total_cost), width: "120px" },
+    { key: "name", header: "Provider", cell: (row) => <ProviderName name={row.name} /> },
+    { key: "requests", header: "Requests", align: "right", cell: (row) => formatInteger(row.requests) },
+    { key: "tokens", header: "Tokens", align: "right", cell: (row) => formatInteger(row.total_tokens) },
+    { key: "cost", header: "Cost", align: "right", cell: (row) => formatCost(row.total_cost) },
   ];
 
   const modelColumns: Column<UsageBucket>[] = [
     { key: "name", header: "Model", cell: (row) => <span className="mono">{row.name}</span> },
-    { key: "requests", header: "Requests", align: "right", cell: (row) => formatInteger(row.requests), width: "120px" },
-    { key: "tokens", header: "Tokens", align: "right", cell: (row) => formatInteger(row.total_tokens), width: "120px" },
-    { key: "cost", header: "Cost", align: "right", cell: (row) => formatCost(row.total_cost), width: "120px" },
+    { key: "requests", header: "Requests", align: "right", cell: (row) => formatInteger(row.requests) },
+    { key: "tokens", header: "Tokens", align: "right", cell: (row) => formatInteger(row.total_tokens) },
+    { key: "cost", header: "Cost", align: "right", cell: (row) => formatCost(row.total_cost) },
   ];
 
   const providerBars = (usage?.provider_usage ?? []).map((p) => ({
-    label: p.name,
+    key: p.name,
+    label: <ProviderName name={p.name} />,
+    color: providerColor(p.name),
     value: p.requests,
-    secondary: formatInteger(p.total_tokens) + " tokens · " + formatCost(p.total_cost),
+    secondary: formatInteger(p.total_tokens) + " tokens, " + formatCost(p.total_cost),
   }));
   const modelBars = (usage?.model_usage ?? []).map((m) => ({
+    key: m.name,
     label: m.name,
     value: m.requests,
-    secondary: formatInteger(m.total_tokens) + " tokens · " + formatCost(m.total_cost),
+    secondary: formatInteger(m.total_tokens) + " tokens, " + formatCost(m.total_cost),
   }));
 
   return (
     <>
       <TopBar
         title="Usage"
-        description="Aggregate cost and token consumption by provider and model."
+        description="Tokens and estimated cost by provider and model."
         period={period}
         onPeriodChange={setPeriod}
         onRefresh={refresh}
         loading={statsAsync.loading || usageAsync.loading}
       />
       <div className="page">
-        <section className="stat-grid">
-          <StatCard label="Requests" value={formatNumber(stats?.total_requests)} detail={`${formatInteger(stats?.requests_today)} today`} />
-          <StatCard label="Input tokens" value={formatNumber(stats?.total_input_tokens)} />
-          <StatCard label="Output tokens" value={formatNumber(stats?.total_output_tokens)} />
-          <StatCard label="Total tokens" value={formatNumber(stats?.total_tokens)} />
-          <StatCard label="Estimated cost" value={formatCost(stats?.total_cost)} />
-          <StatCard label="Cache hit rate" value={formatNumber((stats?.cache_hit_rate ?? 0) * 100) + "%"} />
-        </section>
+        <StatGrid>
+          <StatCard icon={Activity} tone="peach" label="Requests" value={formatNumber(stats?.total_requests)} detail={`${formatInteger(stats?.requests_today)} today`} />
+          <StatCard icon={ArrowDownToLine} tone="sky" label="Input tokens" value={formatNumber(stats?.total_input_tokens)} />
+          <StatCard icon={ArrowUpFromLine} tone="pink" label="Output tokens" value={formatNumber(stats?.total_output_tokens)} />
+          <StatCard icon={Layers} tone="blue" label="Total tokens" value={formatNumber(stats?.total_tokens)} />
+          <StatCard icon={Coins} tone="mint" label="Estimated cost" value={formatCost(stats?.total_cost)} />
+          <StatCard icon={Zap} tone="yellow" label="Cache hit rate" value={formatNumber((stats?.cache_hit_rate ?? 0) * 100) + "%"} />
+        </StatGrid>
 
         <section className="grid-2">
           <article className="card">
             <header className="card__header">
-              <h2>Provider breakdown</h2>
-              <span className="card__subtitle">By request count</span>
+              <h2>Requests by provider</h2>
             </header>
             {providerBars.length === 0 ? (
               <EmptyState title="No provider activity" description="No usage recorded for this period." />
@@ -98,8 +103,7 @@ export function UsagePage() {
           </article>
           <article className="card">
             <header className="card__header">
-              <h2>Model breakdown</h2>
-              <span className="card__subtitle">By request count</span>
+              <h2>Requests by model</h2>
             </header>
             {modelBars.length === 0 ? (
               <EmptyState title="No model activity" description="No usage recorded for this period." />
@@ -112,7 +116,7 @@ export function UsagePage() {
         <section className="grid-2">
           <article className="card">
             <header className="card__header">
-              <h2>By provider</h2>
+              <h2>Provider totals</h2>
             </header>
             <DataTable
               columns={providerColumns}
@@ -124,7 +128,7 @@ export function UsagePage() {
           </article>
           <article className="card">
             <header className="card__header">
-              <h2>By model</h2>
+              <h2>Model totals</h2>
             </header>
             <DataTable
               columns={modelColumns}

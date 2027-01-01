@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TopBar } from "../layouts/TopBar";
 import { DataTable, type Column } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
+import { ProviderName } from "../components/ProviderName";
 import { StatusDot } from "../components/StatusDot";
 import { useAsync } from "../hooks/useAsync";
 import { api, ApiError } from "../services/api";
@@ -42,7 +43,7 @@ export function ModelsPage() {
     {
       key: "provider",
       header: "Provider",
-      cell: (row) => row.provider ?? "—",
+      cell: (row) => <ProviderName name={row.provider} />,
       width: "140px",
     },
     {
@@ -88,14 +89,14 @@ export function ModelsPage() {
     <>
       <TopBar
         title="Models"
-        description="Configured model catalog and observed traffic by model."
+        description="Every model the gateway can use, and the traffic each one handled."
         period={period}
         onPeriodChange={setPeriod}
         onRefresh={refresh}
         loading={asyncState.loading}
       />
       <div className="page">
-        <section className="card card--padded">
+        <section className="card">
           <DataTable
             columns={columns}
             data={rows}

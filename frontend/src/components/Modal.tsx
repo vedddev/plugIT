@@ -32,7 +32,7 @@ export function Modal({ open, onClose, title, children, footer, size = "md" }: M
         <header className="modal__header">
           <h2 className="modal__title">{title}</h2>
           <button
-            className="modal__close"
+            className="icon-btn"
             onClick={onClose}
             aria-label="Close dialog"
             type="button"

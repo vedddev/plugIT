@@ -90,10 +90,18 @@ class GeminiProvider(BaseProvider):
 
     def stream_chat(self, messages: List[ChatMessage], model: str, **kwargs):
         prompt = "\n".join(f"{message.role}: {message.content}" for message in messages)
+        usage = None
         for chunk in self.client.models.generate_content_stream(model=model if model.startswith("models/") else f"models/{model}", contents=prompt):
             text = getattr(chunk, "text", None)
             if text:
                 yield text
+            # Counts are cumulative, so only the last ones are reported.
+            meta = getattr(chunk, "usage_metadata", None)
+            if meta:
+                usage = Usage(meta.prompt_token_count or 0, meta.candidates_token_count or 0, meta.total_token_count or 0)
+        if usage:
+            yield usage
+
     def list_models(self):
         return list(PROVIDER_MODELS[self.name])
 

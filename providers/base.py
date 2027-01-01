@@ -87,7 +87,8 @@ class BaseProvider(ABC):
         messages: List[ChatMessage],
         model: str,
         **kwargs,
-    ):
+    ) -> Iterator["str | Usage"]:
+        """Yield text deltas, then a final ``Usage`` if the provider reports one."""
         raise NotImplementedError("Providers must implement provider-native streaming.")
     @abstractmethod
     def list_models(self) -> List[str]:

@@ -1,6 +1,8 @@
+import os
+
 from errors.exceptions import QuotaExceededError
 
-# Maximum total tokens allowed per API key
+# Maximum total tokens allowed per API key, unless SMARTLLM_QUOTA_TOKENS is set
 QUOTA_LIMIT = 5000
 
 
@@ -16,6 +18,6 @@ def check_quota(api_key: str, usage_tracker) -> None:
 
     total_tokens = usage.get("total_tokens", 0)
 
-    if total_tokens >= QUOTA_LIMIT:
+    if total_tokens >= int(os.getenv("SMARTLLM_QUOTA_TOKENS") or QUOTA_LIMIT):
         raise QuotaExceededError("Token quota exceeded.")
 
